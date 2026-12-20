@@ -1,0 +1,196 @@
+// xtund relays encrypted WireGuard datagrams. It never handles WG private keys.
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/subtle"
+	"crypto/tls"
+	"flag"
+	"github.com/trizomx/xtun/internal/link"
+	"log"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+type binding struct {
+	addr      *net.UDPAddr
+	challenge []byte
+}
+
+var pending sync.Map
+var udp *net.UDPConn
+var backend *net.UDPAddr
+var token []byte
+
+func random() []byte {
+	b := make([]byte, link.Size)
+	if _, e := rand.Read(b); e != nil {
+		panic(e)
+	}
+	return b
+}
+func probes() {
+	buf := make([]byte, 128)
+	for {
+		n, from, e := udp.ReadFromUDP(buf)
+		if e != nil {
+			return
+		}
+		if n != 4+link.Size || string(buf[:4]) != link.Probe {
+			continue
+		}
+		if slot, ok := pending.Load(string(buf[4:n])); ok {
+			q := slot.(chan binding)
+			select {
+			case q <- binding{from, random()}:
+			default:
+			}
+		}
+	}
+}
+func serve(c net.Conn) {
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(12 * time.Second))
+	k, b, e := link.Read(c)
+	if e != nil || k != link.Hello || subtle.ConstantTimeCompare(token, b) != 1 {
+		link.Write(c, link.Denied, nil)
+		return
+	}
+	id := random()
+	q := make(chan binding, 1)
+	pending.Store(string(id), q)
+	defer pending.Delete(string(id))
+	if link.Write(c, link.Session, id) != nil {
+		return
+	}
+	var dst *net.UDPAddr
+	timer := time.NewTimer(7 * time.Second)
+	defer timer.Stop()
+	select {
+	case probe := <-q:
+		if _, e = udp.WriteToUDP(append([]byte(link.Proof), probe.challenge...), probe.addr); e != nil {
+			return
+		}
+		k, b, e = link.Read(c)
+		if e != nil || k != link.Confirm || !bytes.Equal(probe.challenge, b) {
+			return
+		}
+		dst = probe.addr
+	case <-timer.C:
+		return
+	}
+	pending.Delete(string(id))
+	wg, e := net.DialUDP("udp", nil, backend)
+	if e != nil {
+		return
+	}
+	defer wg.Close()
+	if link.Write(c, link.Ready, nil) != nil {
+		return
+	}
+	go func() {
+		defer c.Close()
+		data := make([]byte, link.Max)
+		for {
+			n, e := wg.Read(data)
+			if e != nil {
+				return
+			}
+			if _, e = udp.WriteToUDP(data[:n], dst); e != nil {
+				return
+			}
+		}
+	}()
+	for {
+		c.SetReadDeadline(time.Now().Add(50 * time.Second))
+		kind, data, e := link.Read(c)
+		if e != nil {
+			return
+		}
+		switch kind {
+		case link.Payload:
+			if len(data) < 32 || data[0] < 1 || data[0] > 4 {
+				return
+			}
+			if _, e = wg.Write(data); e != nil {
+				return
+			}
+		case link.Ping:
+			if len(data) != 16 {
+				return
+			}
+			if _, e = udp.WriteToUDP(append([]byte(link.Pong), data...), dst); e != nil {
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+func main() {
+	addr := flag.String("listen", "127.0.0.1:58800", "TLS uplink address")
+	down := flag.String("udp", ":58800", "UDP return address")
+	wg := flag.String("wg", "127.0.0.1:51820", "local WireGuard peer")
+	cert := flag.String("cert", "", "TLS certificate chain")
+	key := flag.String("key", "", "TLS private key")
+	secret := flag.String("token-file", "", "shared admission token (mandatory outside loopback)")
+	max := flag.Int("max", 128, "session limit")
+	flag.Parse()
+	if *max < 1 || *max > 4096 {
+		log.Fatal("invalid session limit")
+	}
+	host, _, e := net.SplitHostPort(*addr)
+	if e != nil {
+		log.Fatal(e)
+	}
+	if *secret != "" {
+		data, e := os.ReadFile(*secret)
+		if e != nil {
+			log.Fatal(e)
+		}
+		token = []byte(strings.TrimSpace(string(data)))
+		if len(token) < 32 || len(token) > 256 {
+			log.Fatal("token must be 32-256 bytes")
+		}
+	} else if !net.ParseIP(host).IsLoopback() {
+		log.Fatal("public TCP listener requires -token-file")
+	}
+	pair, e := tls.LoadX509KeyPair(*cert, *key)
+	if e != nil {
+		log.Fatal(e)
+	}
+	backend, e = net.ResolveUDPAddr("udp", *wg)
+	if e != nil || !backend.IP.IsLoopback() {
+		log.Fatal("backend must use loopback")
+	}
+	d, e := net.ResolveUDPAddr("udp", *down)
+	if e != nil {
+		log.Fatal(e)
+	}
+	udp, e = net.ListenUDP("udp", d)
+	if e != nil {
+		log.Fatal(e)
+	}
+	l, e := tls.Listen("tcp", *addr, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}})
+	if e != nil {
+		log.Fatal(e)
+	}
+	go probes()
+	slots := make(chan struct{}, *max)
+	for {
+		c, e := l.Accept()
+		if e != nil {
+			log.Fatal(e)
+		}
+		select {
+		case slots <- struct{}{}:
+			go func() { defer func() { <-slots }(); serve(c) }()
+		default:
+			c.Close()
+		}
+	}
+}

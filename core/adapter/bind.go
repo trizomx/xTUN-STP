@@ -1,0 +1,143 @@
+package adapter
+
+import (
+	"bytes"
+	"crypto/rand"
+	"github.com/metacubex/mihomo/internal/link"
+	"github.com/metacubex/wireguard-go/conn"
+	"net"
+	"sync"
+	"time"
+)
+
+// The UDP socket carries binding refreshes and encrypted receive traffic.
+// Send is used by WireGuard for every outbound packet, including handshakes.
+type returnBind struct {
+	conn.Bind
+	stream          net.Conn
+	udp             *net.UDPConn
+	id              []byte
+	mode            string
+	done            chan struct{}
+	once            sync.Once
+	writeMu, openMu sync.Mutex
+	stop            chan struct{}
+	queue           chan []byte
+	pongs           chan []byte
+}
+
+func (b *returnBind) shutdown() {
+	b.once.Do(func() { close(b.done); b.udp.Close(); b.stream.Close() })
+}
+func (b *returnBind) BatchSize() int { return 1 }
+func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
+	b.openMu.Lock()
+	defer b.openMu.Unlock()
+	if b.stop != nil {
+		return nil, 0, conn.ErrBindAlreadyOpen
+	}
+	stop := make(chan struct{})
+	b.stop = stop
+	receive := func(pkts [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
+		select {
+		case <-stop:
+			return 0, net.ErrClosed
+		case <-b.done:
+			return 0, net.ErrClosed
+		case data := <-b.queue:
+			ep, e := b.ParseEndpoint(b.udp.RemoteAddr().String())
+			if e != nil {
+				return 0, e
+			}
+			eps[0] = ep
+			sizes[0] = copy(pkts[0], data)
+			return 1, nil
+		}
+	}
+	return []conn.ReceiveFunc{receive}, uint16(b.udp.LocalAddr().(*net.UDPAddr).Port), nil
+}
+func (b *returnBind) Close() error {
+	b.openMu.Lock()
+	defer b.openMu.Unlock()
+	if b.stop != nil {
+		close(b.stop)
+		b.stop = nil
+	}
+	return nil
+}
+func (b *returnBind) frame(kind byte, data []byte) error {
+	b.writeMu.Lock()
+	defer b.writeMu.Unlock()
+	b.stream.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	e := link.Write(b.stream, kind, data)
+	if e != nil {
+		b.shutdown()
+	}
+	return e
+}
+func (b *returnBind) Send(bufs [][]byte, _ conn.Endpoint) error {
+	for _, pkt := range bufs {
+		if e := b.frame(link.Payload, pkt); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+func (b *returnBind) read() {
+	defer b.shutdown()
+	buf := make([]byte, link.Max)
+	for {
+		n, e := b.udp.Read(buf)
+		if e != nil {
+			return
+		}
+		if n == 20 && string(buf[:4]) == link.Pong {
+			select {
+			case b.pongs <- bytes.Clone(buf[4:n]):
+			default:
+			}
+		} else if n >= 32 && buf[0] >= 1 && buf[0] <= 4 {
+			select {
+			case b.queue <- bytes.Clone(buf[:n]):
+			default:
+			}
+		}
+	}
+}
+func (b *returnBind) monitor() {
+	defer b.shutdown()
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+	refresh := time.NewTicker(15 * time.Second)
+	defer refresh.Stop()
+	var sent time.Time
+	var nonce []byte
+	missed := 0
+	for {
+		select {
+		case <-b.done:
+			return
+		case <-refresh.C:
+			if _, e := b.udp.Write(append([]byte(link.Probe), b.id...)); e != nil {
+				return
+			}
+		case <-tick.C:
+			if missed >= 3 {
+				return
+			}
+			nonce = make([]byte, 16)
+			rand.Read(nonce)
+			sent = time.Now()
+			missed++
+			if b.frame(link.Ping, nonce) != nil {
+				return
+			}
+		case data := <-b.pongs:
+			if bytes.Equal(data, nonce) {
+				missed = 0
+				nonce = nil
+				XTunStatus(b.mode, time.Since(sent).Milliseconds())
+			}
+		}
+	}
+}

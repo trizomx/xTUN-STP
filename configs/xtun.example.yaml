@@ -1,18 +1,31 @@
-# 设计样例，不能直接导入原版 Mihomo。所有地址和凭据仅供测试。
+# 1.0 样例，不能直接导入原版 Mihomo。所有地址和凭据仅供测试。
 proxies:
   - name: 香港01
-    type: xtun
+    type: vless
     server: up.example.invalid
     port: 443
     uuid: "00000000-0000-4000-8000-000000000000"
     tls: true
     servername: up.example.invalid
-    download-server: down.example.invalid
-    download-port: 51820
-    peer-public-key: "REPLACE_WITH_SERVER_PUBLIC_KEY"
-    credential-ref: "demo-device"
-    keepalive: 15
-    fallback: true
+    xtun-opts:
+      download-proxy: 香港-WG
+      relay-port: 58800
+      token: "REPLACE_WITH_RANDOM_ADMISSION_TOKEN"
+      # upload-server: 127.0.0.1  # 单机且允许代理访问回环时启用
+      fallback: true
+
+  - name: 香港-WG
+    type: wireguard
+    server: down.example.invalid
+    port: 51820
+    ip: 10.66.66.2
+    private-key: "REPLACE_WITH_TEST_CLIENT_PRIVATE_KEY"
+    public-key: "REPLACE_WITH_TEST_SERVER_PUBLIC_KEY"
+    allowed-ips: ["0.0.0.0/0", "::/0"]
+    mtu: 1380
+    persistent-keepalive: 25
+    udp: true
+
   - name: 普通节点
     type: vless
     server: normal.example.invalid
@@ -28,5 +41,4 @@ proxy-groups:
       - 普通节点
 
 rules:
-  - GEOIP,CN,DIRECT
   - MATCH,节点选择
