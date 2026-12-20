@@ -1,0 +1,15 @@
+/dist/
+.gradle/
+**/build/
+.idea/
+local.properties
+.env
+.env.*
+*.jks
+*.keystore
+*.key
+*.pem
+*.apk
+*.pcap*
+/configs/local*
+.DS_Store

@@ -1,0 +1,12 @@
+{
+  "name": "xtun",
+  "image": "mcr.microsoft.com/devcontainers/go:1-1.25-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "17",
+      "installGradle": "true",
+      "gradleVersion": "8.11.1"
+    }
+  },
+  "postCreateCommand": "bash scripts/check.sh"
+}
