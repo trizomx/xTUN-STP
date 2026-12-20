@@ -138,7 +138,7 @@ class TunnelService : VpnService() {
                             when {
                                 line == "FAIL AUTH" -> {
                                     cancelCore()
-                                    display("证书或令牌错误 · 流量已暂停，请断开并检查配置")
+                                    display("证书、指纹或令牌错误 · 流量已暂停，请断开并检查配置")
                                 }
                                 line == "FAIL WG" -> retry("WireGuard 握手超时")
                                 line == "FAIL UDP" -> retry("UDP 下行不可用")

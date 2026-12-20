@@ -41,6 +41,8 @@ type splitProxy struct {
 	C.ProxyAdapter
 	opt                outbound.WireGuardOption
 	upload, sni, token string
+	pin                [32]byte
+	pinned             bool
 	port               int
 	fallback           bool
 	mu                 sync.Mutex
@@ -60,7 +62,16 @@ func NewXTunProxy(p C.Proxy, node, wg map[string]any) (C.Proxy, error) {
 	if s.upload == "" {
 		s.upload = s.opt.Server
 	}
+	if raw, ok := o["cert-sha256"]; ok {
+		s.pin, s.pinned = parsePin(raw)
+		if !s.pinned {
+			return nil, errIdentity
+		}
+	}
 	s.sni, _ = o["server-name"].(string)
+	if s.pinned && s.sni == "" {
+		s.sni = "xtund.invalid"
+	}
 	if s.sni == "" {
 		s.sni = s.opt.Server
 	}
@@ -96,11 +107,11 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 			stream.Close()
 		}
 	}()
-	c := tls.Client(stream, &tls.Config{ServerName: s.sni, MinVersion: tls.VersionTLS13})
+	c := tls.Client(stream, s.relayTLS())
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	if e = c.HandshakeContext(ctx); e != nil {
 		var verify *tls.CertificateVerificationError
-		if errors.As(e, &verify) {
+		if errors.Is(e, errIdentity) || errors.As(e, &verify) {
 			return nil, errIdentity
 		}
 		return nil, errControl

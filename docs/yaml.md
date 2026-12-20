@@ -1,5 +1,6 @@
 # 订阅兼容约定 · 草案 v1
 
+1.1 自签模式新增 cert-sha256，需填写 C 的 64 位十六进制证书指纹，省略 server-name。参见[三机示例](../configs/selfsigned.example.yaml)。
 [1.0 内部构建](v1.md) 支持在原代理节点添加以下字段，保留原有名称、类型、凭据和 dialer-proxy。见[混合订阅示例](../configs/xtun.example.yaml)。原版 Mihomo 不提供此扩展。
 
 ```yaml

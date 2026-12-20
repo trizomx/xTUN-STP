@@ -4,9 +4,11 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/tls"
 	"flag"
+	"fmt"
 	"github.com/trizomx/xtun/internal/link"
 	"log"
 	"net"
@@ -135,11 +137,21 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:58800", "TLS uplink address")
 	down := flag.String("udp", ":58800", "UDP return address")
 	wg := flag.String("wg", "127.0.0.1:51820", "local WireGuard peer")
-	cert := flag.String("cert", "", "TLS certificate chain")
-	key := flag.String("key", "", "TLS private key")
+	path := flag.String("identity", "/etc/xtun/identity.pem", "persistent self-signed TLS identity")
+	printPin := flag.Bool("print-pin", false, "initialize if missing, print certificate SHA-256 and exit")
 	secret := flag.String("token-file", "", "shared admission token (mandatory outside loopback)")
 	max := flag.Int("max", 128, "session limit")
 	flag.Parse()
+	pair, e := identity(*path)
+	if e != nil {
+		log.Fatal(e)
+	}
+	pin := sha256.Sum256(pair.Certificate[0])
+	if *printPin {
+		fmt.Printf("%x\n", pin)
+		return
+	}
+	log.Printf("cert-sha256: %x", pin)
 	if *max < 1 || *max > 4096 {
 		log.Fatal("invalid session limit")
 	}
@@ -158,10 +170,6 @@ func main() {
 		}
 	} else if !net.ParseIP(host).IsLoopback() {
 		log.Fatal("public TCP listener requires -token-file")
-	}
-	pair, e := tls.LoadX509KeyPair(*cert, *key)
-	if e != nil {
-		log.Fatal(e)
 	}
 	backend, e = net.ResolveUDPAddr("udp", *wg)
 	if e != nil || !backend.IP.IsLoopback() {

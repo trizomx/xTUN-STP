@@ -1,0 +1,39 @@
+# 1.1 三机模板。替换所有占位符后导入。此文件不包含实际凭据。
+proxies:
+  - name: "netlab xhttp"
+    type: vless
+    server: "A_IPV4"
+    port: 50001
+    uuid: "REPLACE_UUID"
+    tls: true
+    servername: "REPLACE_REALITY_SNI"
+    client-fingerprint: firefox
+    reality-opts:
+      public-key: "REPLACE_REALITY_PUBLIC_KEY"
+      short-id: "REPLACE_SHORT_ID"
+    network: xhttp
+    xhttp-opts:
+      path: "/download"
+      mode: auto
+    xtun-opts:
+      download-proxy: "netlab wg"
+      upload-server: "127.0.0.1"
+      relay-port: 58800
+      cert-sha256: "REPLACE_WITH_C_SHA256"
+      fallback: true
+
+  - name: "netlab wg"
+    type: wireguard
+    server: "B_IPV6"
+    port: 45399
+    ip: 10.0.0.2
+    private-key: "REPLACE_WG_CLIENT_PRIVATE_KEY"
+    public-key: "REPLACE_WG_SERVER_PUBLIC_KEY"
+    allowed-ips: ["0.0.0.0/0","::/0"]
+    mtu: 1420
+    persistent-keepalive: 25
+    udp: true
+    remote-dns-resolve: true
+    dns: [1.1.1.1, 1.0.0.1]
+rules:
+  - MATCH,netlab xhttp

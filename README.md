@@ -2,6 +2,8 @@
 
 面向普通用户的 Android 双栈代理客户端。目标体验是**安装一个 APK → 导入订阅 → 首次授权 VPN 并连接**。用户不需要手改 YAML、安装 WireGuard、运行第二个 VPN 或配置路由器。
 
+**1.1 自签版**　请使用[全新安装说明](docs/v1.1.md)和[三机模板](configs/selfsigned.example.yaml)，旧版证书参数已移除。
+
 **当前进度**　[1.0 内部构建](docs/v1.md) 已接入 Android VPN、订阅、Mihomo 扩展、自动回退与切网重建。运行效果待验收。双机时仅在 WireGuard 出口运行 [xtund](docs/server.md)。
 
 ## 交接导航

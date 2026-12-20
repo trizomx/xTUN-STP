@@ -49,6 +49,10 @@ func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
 				if strings.TrimSpace(v) == "" || len(v) > 256 || (key == "token" && len(v) < 32) {
 					return nil, fmt.Errorf("%s.%s 格式错误", path, key)
 				}
+			case "cert-sha256":
+				if _, ok := parsePin(opts[key]); !ok {
+					return nil, fmt.Errorf("%s.cert-sha256 需要 64 位十六进制证书指纹", path)
+				}
 			case "relay-port":
 				v, _ := opts[key].(int)
 				if v < 1 || v > 65535 {
