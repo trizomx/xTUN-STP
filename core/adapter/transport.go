@@ -68,6 +68,7 @@ func XTunReason(e error) string {
 }
 
 type splitProxy struct {
+	arq bool
 	C.ProxyAdapter
 	fec                link.Options
 	opt                outbound.WireGuardOption
@@ -94,6 +95,10 @@ func NewXTunProxy(p C.Proxy, node, wg map[string]any) (C.Proxy, error) {
 		return nil, err
 	}
 	s.fec = fec
+	s.arq = true
+	if enabled, ok := o["arq"].(bool); ok {
+		s.arq = enabled
+	}
 	s.upload, _ = o["upload-server"].(string)
 	if s.upload == "" {
 		s.upload = s.opt.Server
@@ -159,7 +164,7 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	if e != nil {
 		return nil, stageFailure("TLS", e)
 	}
-	settings, _ := json.Marshal(s.fec)
+	settings, _ := json.Marshal(map[string]any{"fec": s.fec, "arq": s.arq})
 	if e = link.Write(c, link.Configure, settings); e != nil {
 		return nil, stageFailure("HELLO", e)
 	}
@@ -190,6 +195,9 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	u.SetDeadline(time.Time{})
 	keep = true
 	b := &returnBind{rx: link.NewReceiver(key), fecMode: s.fec.Mode, Bind: conn.NewStdNetBind(), udp: u, stream: c, id: id, mode: "UDP4", queue: make(chan []byte, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
+	if s.arq {
+		b.rx = link.NewARQReceiver(key, s.fec.Delay)
+	}
 	if ip.Is6() {
 		b.mode = "UDP6"
 	}

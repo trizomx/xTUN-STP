@@ -72,7 +72,11 @@ func serve(c net.Conn) {
 	if e != nil || k != link.Configure || len(b) > 512 || json.Unmarshal(b, &fields) != nil {
 		return
 	}
-	opts, err := link.ParseOptions(fields)
+	arq, ok := fields["arq"].(bool)
+	if !ok {
+		return
+	}
+	opts, err := link.ParseOptions(fields["fec"])
 	if err != nil {
 		return
 	}
@@ -109,11 +113,17 @@ func serve(c net.Conn) {
 		return
 	}
 	feedback := make(chan link.Sample, 1)
+	send := func(data []byte) error { _, err := udp.WriteToUDP(data, dst); return err }
+	var cache *link.Cache
+	if arq {
+		cache = link.NewCache(key, send)
+		send = cache.Send
+	}
 	go func() {
 		defer c.Close()
-		enc := link.NewEncoder(opts, key, func(data []byte) error { _, err := udp.WriteToUDP(data, dst); return err })
+		enc := link.NewEncoder(opts, key, send)
 		data := make([]byte, link.Max)
-		var deadline time.Time
+		var deadline, tail time.Time
 		for {
 			select {
 			case sample := <-feedback:
@@ -122,7 +132,11 @@ func serve(c net.Conn) {
 				}
 			default:
 			}
-			if d := enc.Deadline(); !d.Equal(deadline) {
+			d := enc.Deadline()
+			if !tail.IsZero() && (d.IsZero() || tail.Before(d)) {
+				d = tail
+			}
+			if !d.Equal(deadline) {
 				if wg.SetReadDeadline(d) != nil {
 					return
 				}
@@ -131,14 +145,25 @@ func serve(c net.Conn) {
 			n, err := wg.Read(data)
 			if err != nil {
 				if os.IsTimeout(err) && !deadline.IsZero() {
-					if enc.Flush() != nil {
+					now := time.Now()
+					if due := enc.Deadline(); !due.IsZero() && !now.Before(due) && enc.Flush() != nil {
 						return
+					}
+					if !tail.IsZero() && !now.Before(tail) {
+						if cache.Tail() != nil {
+							return
+						}
+						tail = time.Time{}
 					}
 					continue
 				}
 				return
 			}
-			if enc.Push(data[:n], time.Now()) != nil {
+			now := time.Now()
+			if arq {
+				tail = now.Add(link.TailDelay)
+			}
+			if enc.Push(data[:n], now) != nil {
 				return
 			}
 		}
@@ -155,6 +180,10 @@ func serve(c net.Conn) {
 				return
 			}
 			if _, e = wg.Write(data); e != nil {
+				return
+			}
+		case link.Nack:
+			if cache == nil || cache.Resend(data, time.Now()) != nil {
 				return
 			}
 		case link.Feedback:

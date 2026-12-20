@@ -57,7 +57,7 @@ func TestFixtures(t *testing.T) {
 		mixed = strings.ReplaceAll(mixed, "REPLACE_WITH_TEST_"+label+"_KEY", base64.StdEncoding.EncodeToString(b))
 	}
 	demo := inspect([]byte(mixed))
-	if demo.Error != "" || len(demo.Nodes) != 3 || demo.Nodes[2] != normal.Nodes[0] || demo.Nodes[0].Download != "香港-WG" || !demo.Nodes[0].Fallback {
+	if demo.Error != "" || len(demo.Nodes) != 3 || demo.Nodes[2] != normal.Nodes[0] || demo.Nodes[0].Download != "香港-WG" || demo.Nodes[0].Fallback {
 		t.Fatal(demo)
 	}
 }

@@ -17,11 +17,14 @@ type block struct {
 	complete    bool
 }
 type Receiver struct {
+	gaps       map[uint64]gap
+	grace      time.Duration
+	Wake       chan struct{}
 	mu         sync.Mutex
 	key        []byte
 	codecs     codecs
 	blocks     [512]*block
-	state      [window]byte // 1 original, 2 reconstructed
+	state      [window]byte // 1 original, 2 FEC, 4 ARQ
 	high, next uint64
 	sample     Sample
 	last       time.Time
@@ -34,21 +37,30 @@ func (r *Receiver) settle(until uint64) {
 		r.sample.Total++
 		if r.state[slot]&1 == 0 {
 			r.sample.Lost++
-			if r.state[slot]&2 == 0 {
+			if r.state[slot]&6 == 0 {
 				r.sample.Residual++
 			}
 		}
+		delete(r.gaps, r.next)
 		r.state[slot] = 0
 	}
 }
 func (r *Receiver) Report(now time.Time) Sample {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	cut := r.next
 	if now.Sub(r.last) > 300*time.Millisecond {
-		r.settle(r.high)
+		cut = r.high
 	} else if r.high > 128 {
-		r.settle(r.high - 128)
+		cut = r.high - 128
 	}
+	for n, g := range r.gaps {
+		if n < cut && now.Sub(g.since) < repairAge {
+			cut = n
+		}
+	}
+	r.settle(cut)
+	r.sample.ARQ = r.gaps != nil
 	s := r.sample
 	r.sample = Sample{K: s.K, M: s.M}
 	return s
@@ -59,7 +71,7 @@ func validBody(b []byte) bool {
 
 // Accept returns only first deliveries, independent of ordering and parity arrival.
 func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
-	if len(p) < header+tag+34 || len(p) > Max || string(p[:4]) != "XT3D" {
+	if len(p) < header+tag+34 || len(p) > Max || string(p[:4]) != "XT4D" {
 		return nil
 	}
 	end := len(p) - tag
@@ -70,7 +82,11 @@ func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
 	idx, k, m := int(p[12]), int(p[13]), int(p[14])
 	parity := p[15] == 1
 	b := p[header:end]
-	if p[15] > 1 || k < 1 || k > 16 || m > 4 || m > k || base > 1<<60 {
+	retry := p[15] == 2
+	if retry && r.gaps == nil {
+		return nil
+	}
+	if p[15] > 2 || k < 1 || k > 16 || m > 4 || m > k || base > 1<<60 {
 		return nil
 	}
 	if parity && (idx >= m || k < 2 || len(b) > maxShard) {
@@ -89,37 +105,37 @@ func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
 	if top <= r.next {
 		return nil
 	}
-	if top > r.high {
-		if top-r.next > window {
-			// Account for wholly missing groups without iterating over a long outage.
-			floor := top - window
-			stop := floor
-			if stop > r.high {
-				stop = r.high
-			}
-			r.settle(stop)
-			r.sample.Total += floor - r.next
-			r.sample.Lost += floor - r.next
-			r.sample.Residual += floor - r.next
-			r.next = floor
-		}
-		r.high = top
-	}
+	r.advance(top, now)
+	defer r.wake()
 	var out [][]byte
 	if !parity {
 		slot := seq % window
-		if r.state[slot]&1 != 0 {
-			return nil
-		}
-		if seq+1 < r.high {
-			r.sample.Reordered++
-		}
-		if r.state[slot] == 0 {
+		if retry {
+			if r.state[slot] != 0 {
+				return nil
+			}
+			if _, pending := r.gaps[seq]; !pending {
+				return nil
+			}
+			r.state[slot] = 4
+			r.sample.Retransmitted++
+			r.sample.RetryBytes += uint64(len(p))
 			out = append(out, bytes.Clone(b[2:]))
+		} else {
+			if r.state[slot]&1 != 0 {
+				return nil
+			}
+			if seq+1 < r.high {
+				r.sample.Reordered++
+			}
+			if r.state[slot] == 0 {
+				out = append(out, bytes.Clone(b[2:]))
+			}
+			r.state[slot] |= 1
+			r.sample.DataBytes += uint64(len(p))
+			r.sample.K, r.sample.M = k, m
 		}
-		r.state[slot] |= 1
-		r.sample.DataBytes += uint64(len(p))
-		r.sample.K, r.sample.M = k, m
+		delete(r.gaps, seq)
 		r.last = now
 		if m == 0 {
 			return out
@@ -201,6 +217,7 @@ func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
 		if n < r.next || r.state[n%window] != 0 || !validBody(d) {
 			continue
 		}
+		delete(r.gaps, n)
 		r.state[n%window] = 2
 		r.sample.Recovered++
 		out = append(out, d[2:2+int(be.Uint16(d))])

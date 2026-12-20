@@ -54,6 +54,10 @@ func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
 				if _, ok := parsePin(opts[key]); !ok {
 					return nil, fmt.Errorf("%s.cert-sha256 需要 64 位十六进制证书指纹", path)
 				}
+			case "arq":
+				if _, ok := opts[key].(bool); !ok {
+					return nil, fmt.Errorf("%s.arq 应为布尔值", path)
+				}
 			case "fec":
 				if _, err := link.ParseOptions(opts[key]); err != nil {
 					return nil, fmt.Errorf("%s.fec 参数无效", path)

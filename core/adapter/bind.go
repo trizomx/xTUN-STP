@@ -99,6 +99,8 @@ func (b *returnBind) read() {
 			case b.pongs <- bytes.Clone(buf[4:n]):
 			default:
 			}
+		} else if n == 28 && string(buf[:4]) == "XT4W" {
+			b.rx.Tail(buf[:n], time.Now())
 		} else {
 			for _, pkt := range b.rx.Accept(buf[:n], time.Now()) {
 				select {
@@ -122,10 +124,26 @@ func (b *returnBind) monitor() {
 	var sent time.Time
 	var nonce []byte
 	missed := 0
+	var pending <-chan time.Time
+	wake := b.rx.Wake
 	for {
 		select {
 		case <-b.done:
 			return
+		case <-wake:
+			wake = nil
+			pending = time.After(6 * time.Millisecond)
+		case <-pending:
+			ids, more := b.rx.Requests(time.Now(), rtt)
+			if len(ids) > 0 && b.frame(link.Nack, ids) != nil {
+				return
+			}
+			if more {
+				pending = time.After(6 * time.Millisecond)
+			} else {
+				pending = nil
+				wake = b.rx.Wake
+			}
 		case <-stats.C:
 			sample := b.rx.Report(time.Now())
 			sample.RTT, sample.Jitter = rtt, jitter

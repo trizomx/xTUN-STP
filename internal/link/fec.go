@@ -19,7 +19,7 @@ const (
 	header      = 16
 	tag         = 16
 	maxShard    = 1472
-	ExportLabel = "EXPORTER-xTUN-1.3-FEC"
+	ExportLabel = "EXPORTER-xTUN-1.4-FEC-ARQ"
 )
 
 var be = binary.BigEndian
@@ -113,7 +113,7 @@ func mac(key, data []byte) []byte {
 }
 func (e *Encoder) emit(idx, k, m int, parity bool, body []byte) error {
 	b := make([]byte, header+len(body), header+len(body)+tag)
-	copy(b, "XT3D")
+	copy(b, "XT4D")
 	be.PutUint64(b[4:], e.base)
 	b[12], b[13], b[14] = byte(idx), byte(k), byte(m)
 	if parity {
@@ -195,6 +195,8 @@ func (e *Encoder) Flush() error {
 
 // Feedback is a rolling two-second sample over the authenticated uplink.
 type Sample struct {
+	ARQ                                                                 bool
+	Requests, Retransmitted, RetryBytes                                 uint64
 	Total, Lost, Residual, Recovered, Reordered, DataBytes, ParityBytes uint64
 	K, M                                                                int
 	RTT, Jitter                                                         int64
