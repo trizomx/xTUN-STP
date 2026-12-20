@@ -1,0 +1,22 @@
+[Unit]
+Description=xtund WireGuard relay
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+LoadCredential=identity.pem:/etc/xtun/identity.pem
+ExecStart=/usr/local/bin/xtund -identity /run/credentials/xtund.service/identity.pem -listen 127.0.0.1:58800 -udp :58800 -wg 127.0.0.1:45399
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
