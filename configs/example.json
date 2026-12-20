@@ -1,0 +1,16 @@
+{
+  "draft": true,
+  "topology": "two-host",
+  "uplink": {
+    "transport": "vless-tcp-tls",
+    "host": "192.0.2.20",
+    "port": 443
+  },
+  "downlink": {
+    "transport": "udp6",
+    "host": "2001:db8::10",
+    "port": 51820
+  },
+  "keepaliveSeconds": 15,
+  "failover": "ipv4-bidirectional"
+}
