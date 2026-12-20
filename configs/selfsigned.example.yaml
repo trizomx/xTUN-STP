@@ -1,4 +1,4 @@
-# 1.1 三机模板。替换所有占位符后导入。此文件不包含实际凭据。
+# 1.3 三机模板。替换所有占位符后导入。此文件不包含实际凭据。
 proxies:
   - name: "netlab xhttp"
     type: vless
@@ -21,6 +21,14 @@ proxies:
       relay-port: 58800
       cert-sha256: "REPLACE_WITH_C_SHA256"
       fallback: true
+      fec:
+        enable: true
+        mode: auto
+        algorithm: reed-solomon
+        data-shards: 8
+        parity-shards: 2
+        max-delay: 5
+        max-overhead: 0.30
 
   - name: "netlab wg"
     type: wireguard
@@ -30,7 +38,7 @@ proxies:
     private-key: "REPLACE_WG_CLIENT_PRIVATE_KEY"
     public-key: "REPLACE_WG_SERVER_PUBLIC_KEY"
     allowed-ips: ["0.0.0.0/0","::/0"]
-    mtu: 1420
+    mtu: 1360
     persistent-keepalive: 25
     udp: true
     remote-dns-resolve: true

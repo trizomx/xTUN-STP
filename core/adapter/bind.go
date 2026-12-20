@@ -3,6 +3,7 @@ package adapter
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"github.com/metacubex/mihomo/internal/link"
 	"github.com/metacubex/wireguard-go/conn"
 	"net"
@@ -14,6 +15,8 @@ import (
 // Send is used by WireGuard for every outbound packet, including handshakes.
 type returnBind struct {
 	conn.Bind
+	rx              *link.Receiver
+	fecMode         string
 	stream          net.Conn
 	udp             *net.UDPConn
 	id              []byte
@@ -96,10 +99,13 @@ func (b *returnBind) read() {
 			case b.pongs <- bytes.Clone(buf[4:n]):
 			default:
 			}
-		} else if n >= 32 && buf[0] >= 1 && buf[0] <= 4 {
-			select {
-			case b.queue <- bytes.Clone(buf[:n]):
-			default:
+		} else {
+			for _, pkt := range b.rx.Accept(buf[:n], time.Now()) {
+				select {
+				case b.queue <- pkt:
+				case <-b.done:
+					return
+				}
 			}
 		}
 	}
@@ -110,6 +116,9 @@ func (b *returnBind) monitor() {
 	defer tick.Stop()
 	refresh := time.NewTicker(15 * time.Second)
 	defer refresh.Stop()
+	stats := time.NewTicker(2 * time.Second)
+	defer stats.Stop()
+	var rtt, jitter int64
 	var sent time.Time
 	var nonce []byte
 	missed := 0
@@ -117,6 +126,14 @@ func (b *returnBind) monitor() {
 		select {
 		case <-b.done:
 			return
+		case <-stats.C:
+			sample := b.rx.Report(time.Now())
+			sample.RTT, sample.Jitter = rtt, jitter
+			payload, _ := json.Marshal(sample)
+			if b.frame(link.Feedback, payload) != nil {
+				return
+			}
+			XTunQuality(b.fecMode, sample)
 		case <-refresh.C:
 			if _, e := b.udp.Write(append([]byte(link.Probe), b.id...)); e != nil {
 				return
@@ -136,7 +153,15 @@ func (b *returnBind) monitor() {
 			if bytes.Equal(data, nonce) {
 				missed = 0
 				nonce = nil
-				XTunStatus(b.mode, time.Since(sent).Milliseconds())
+				next := time.Since(sent).Milliseconds()
+				if rtt > 0 {
+					jitter = next - rtt
+					if jitter < 0 {
+						jitter = -jitter
+					}
+				}
+				rtt = next
+				XTunStatus(b.mode, rtt)
 			}
 		}
 	}

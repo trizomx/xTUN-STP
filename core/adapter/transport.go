@@ -3,6 +3,7 @@ package adapter
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/common/structure"
@@ -18,6 +19,7 @@ import (
 	"time"
 )
 
+var XTunQuality = func(string, link.Sample) {}
 var XTunStatus = func(string, int64) {}
 var errReturn = errors.New("udp return unavailable")
 var errHandshake = errors.New("wireguard handshake timeout")
@@ -67,6 +69,7 @@ func XTunReason(e error) string {
 
 type splitProxy struct {
 	C.ProxyAdapter
+	fec                link.Options
 	opt                outbound.WireGuardOption
 	upload, sni, token string
 	pin                [32]byte
@@ -86,6 +89,11 @@ func NewXTunProxy(p C.Proxy, node, wg map[string]any) (C.Proxy, error) {
 		return nil, e
 	}
 	o := node["xtun-opts"].(map[string]any)
+	fec, err := link.ParseOptions(o["fec"])
+	if err != nil {
+		return nil, err
+	}
+	s.fec = fec
 	s.upload, _ = o["upload-server"].(string)
 	if s.upload == "" {
 		s.upload = s.opt.Server
@@ -147,6 +155,14 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	if e = link.Write(c, link.Hello, []byte(s.token)); e != nil {
 		return nil, stageFailure("HELLO", e)
 	}
+	key, e := link.Key(c)
+	if e != nil {
+		return nil, stageFailure("TLS", e)
+	}
+	settings, _ := json.Marshal(s.fec)
+	if e = link.Write(c, link.Configure, settings); e != nil {
+		return nil, stageFailure("HELLO", e)
+	}
 	k, id, e := link.Read(c)
 	if e == nil && k == link.Denied {
 		return nil, errIdentity
@@ -173,7 +189,7 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	c.SetDeadline(time.Time{})
 	u.SetDeadline(time.Time{})
 	keep = true
-	b := &returnBind{Bind: conn.NewStdNetBind(), udp: u, stream: c, id: id, mode: "UDP4", queue: make(chan []byte, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
+	b := &returnBind{rx: link.NewReceiver(key), fecMode: s.fec.Mode, Bind: conn.NewStdNetBind(), udp: u, stream: c, id: id, mode: "UDP4", queue: make(chan []byte, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
 	if ip.Is6() {
 		b.mode = "UDP6"
 	}
@@ -186,6 +202,9 @@ func (s *splitProxy) start(ctx context.Context, b *returnBind, ip netip.Addr) er
 	opt.Server = ip.String()
 	opt.Name = s.Name()
 	opt.UDP = true
+	if opt.MTU == 0 || opt.MTU > 1360 {
+		opt.MTU = 1360
+	}
 	if opt.PersistentKeepalive == 0 {
 		opt.PersistentKeepalive = 25
 	}

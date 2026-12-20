@@ -8,6 +8,7 @@ import (
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/internal/link"
 	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/log"
 	"golang.org/x/sys/unix"
@@ -78,9 +79,13 @@ func vpn(out *os.File) {
 	raw.Tun.Enable = true
 	raw.Tun.FileDescriptor = fd
 	raw.Tun.Stack = C.TunGvisor
-	raw.Tun.MTU = 1380
+	raw.Tun.MTU = 1360
 	raw.Tun.AutoRoute = false
 	raw.Tun.AutoDetectInterface = false
+	adapter.XTunQuality = func(mode string, s link.Sample) {
+		data, _ := json.Marshal(s)
+		fmt.Fprintln(out, "FEC", mode, string(data))
+	}
 	adapter.XTunStatus = func(mode string, ms int64) { fmt.Fprintln(out, "STATE", mode, ms) }
 	cfg, e := config.ParseRawConfig(raw)
 	if e != nil {

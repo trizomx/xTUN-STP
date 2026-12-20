@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/tls"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"github.com/trizomx/xtun/internal/link"
@@ -62,6 +63,19 @@ func serve(c net.Conn) {
 		link.Write(c, link.Denied, nil)
 		return
 	}
+	key, err := link.Key(c.(*tls.Conn))
+	if err != nil {
+		return
+	}
+	k, b, e = link.Read(c)
+	var fields map[string]any
+	if e != nil || k != link.Configure || len(b) > 512 || json.Unmarshal(b, &fields) != nil {
+		return
+	}
+	opts, err := link.ParseOptions(fields)
+	if err != nil {
+		return
+	}
 	id := random()
 	q := make(chan binding, 1)
 	pending.Store(string(id), q)
@@ -94,15 +108,37 @@ func serve(c net.Conn) {
 	if link.Write(c, link.Ready, nil) != nil {
 		return
 	}
+	feedback := make(chan link.Sample, 1)
 	go func() {
 		defer c.Close()
+		enc := link.NewEncoder(opts, key, func(data []byte) error { _, err := udp.WriteToUDP(data, dst); return err })
 		data := make([]byte, link.Max)
+		var deadline time.Time
 		for {
-			n, e := wg.Read(data)
-			if e != nil {
+			select {
+			case sample := <-feedback:
+				if enc.Adapt(sample) != nil {
+					return
+				}
+			default:
+			}
+			if d := enc.Deadline(); !d.Equal(deadline) {
+				if wg.SetReadDeadline(d) != nil {
+					return
+				}
+				deadline = d
+			}
+			n, err := wg.Read(data)
+			if err != nil {
+				if os.IsTimeout(err) && !deadline.IsZero() {
+					if enc.Flush() != nil {
+						return
+					}
+					continue
+				}
 				return
 			}
-			if _, e = udp.WriteToUDP(data[:n], dst); e != nil {
+			if enc.Push(data[:n], time.Now()) != nil {
 				return
 			}
 		}
@@ -120,6 +156,15 @@ func serve(c net.Conn) {
 			}
 			if _, e = wg.Write(data); e != nil {
 				return
+			}
+		case link.Feedback:
+			var sample link.Sample
+			if len(data) > 512 || json.Unmarshal(data, &sample) != nil {
+				return
+			}
+			select {
+			case feedback <- sample:
+			default:
 			}
 		case link.Ping:
 			if len(data) != 16 {

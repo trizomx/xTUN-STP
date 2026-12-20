@@ -16,10 +16,12 @@ const (
 	Payload
 	Ping
 	Denied
+	Configure
+	Feedback
 )
-const Probe = "XT1B"
-const Proof = "XT1C"
-const Pong = "XT1P"
+const Probe = "XT3B"
+const Proof = "XT3C"
+const Pong = "XT3P"
 const Size = 32
 const Max = 65507
 
@@ -28,7 +30,7 @@ func Write(w io.Writer, kind byte, data []byte) error {
 		return errors.New("oversize")
 	}
 	b := make([]byte, len(data)+4)
-	b[0] = 1
+	b[0] = 3
 	b[1] = kind
 	binary.BigEndian.PutUint16(b[2:4], uint16(len(data)))
 	copy(b[4:], data)
@@ -44,7 +46,7 @@ func Read(r io.Reader) (byte, []byte, error) {
 		return 0, nil, e
 	}
 	n := int(binary.BigEndian.Uint16(h[2:]))
-	if h[0] != 1 || n > Max {
+	if h[0] != 3 || n > Max {
 		return 0, nil, errors.New("invalid frame")
 	}
 	b := make([]byte, n)
