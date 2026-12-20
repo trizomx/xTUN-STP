@@ -1,0 +1,14 @@
+# 回归样本，原样交给 Mihomo。不要自动加入任何 xtun 字段。
+proxies:
+  - name: 普通节点
+    type: vless
+    server: normal.example.invalid
+    port: 443
+    uuid: "00000000-0000-4000-8000-000000000001"
+    tls: true
+proxy-groups:
+  - name: 节点选择
+    type: select
+    proxies: [普通节点]
+rules:
+  - MATCH,节点选择

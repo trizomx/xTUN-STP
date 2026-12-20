@@ -1,0 +1,32 @@
+# 设计样例，不能直接导入原版 Mihomo。所有地址和凭据仅供测试。
+proxies:
+  - name: 香港01
+    type: xtun
+    server: up.example.invalid
+    port: 443
+    uuid: "00000000-0000-4000-8000-000000000000"
+    tls: true
+    servername: up.example.invalid
+    download-server: down.example.invalid
+    download-port: 51820
+    peer-public-key: "REPLACE_WITH_SERVER_PUBLIC_KEY"
+    credential-ref: "demo-device"
+    keepalive: 15
+    fallback: true
+  - name: 普通节点
+    type: vless
+    server: normal.example.invalid
+    port: 443
+    uuid: "00000000-0000-4000-8000-000000000001"
+    tls: true
+
+proxy-groups:
+  - name: 节点选择
+    type: select
+    proxies:
+      - 香港01
+      - 普通节点
+
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,节点选择
