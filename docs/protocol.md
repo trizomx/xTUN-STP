@@ -1,5 +1,7 @@
 # 会话草案
 
+1.3 采用帧版本 3，探测标记 XT3B、XT3C、XT3P。Hello 后客户端发送 Configure，Ready 后经 TLS Feedback 上报质量。UDP 下行 XT3D 依次包含 8 字节大端组首序号、各 1 字节片索引、数据数、校验数、类型、片内容和 16 字节认证标签。原片内容为 2 字节长度与 WG 报文，校验覆盖补零后的原片。原片报告目标组大小，校验片带实际组大小。详见 [1.3](v1.3.md)。
+
 1.0 实现见 internal/link、cmd/xtund 和 core/adapter。TLS 1.3 流使用 1 字节版本、1 字节类型和 2 字节大端长度，载荷上限 65507 字节。Hello 认证后返回临时 Session。手机发送 XT1B 加 32 字节会话号，收到 XT1C 加随机挑战，再通过 TLS Confirm 回传挑战。Ready 后 Payload 传递完整 WG 数据报，回包由中转 UDP 原样发回。Ping 的 16 字节随机数经 UDP XT1P 回显。旧的四字节自检独立保留。
 
 以下流程只针对实际启用的 xtun 会话。没有配置时不进入该流程，普通连接完全交由 Mihomo 处理。

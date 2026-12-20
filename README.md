@@ -1,32 +1,29 @@
 # xTUN
 
-[1.2 规则模式](docs/v1.2.md) 默认按订阅分流，内置 GeoIP 和 GeoSite。此版源码从相邻版本还原，原始 APK 单独归档。
+Android 8 及以上版本的 ARM64 代理客户端。xTUN 基于 Mihomo，使用 Android VPN 接管流量。订阅中的普通节点沿用原出站，带 `xtun-opts` 的节点可将上行和回程分到不同链路。
 
-面向普通用户的 Android 双栈代理客户端。目标体验是**安装一个 APK → 导入订阅 → 首次授权 VPN 并连接**。用户不需要手改 YAML、安装 WireGuard、运行第二个 VPN 或配置路由器。
+**[下载 1.3.0 预发布版](https://github.com/trizomx/xtun/releases/tag/v1.3.0)** · [版本记录](CHANGELOG.md) · [构建与校验](docs/build.md)
 
-**1.1 自签版**　请使用[全新安装说明](docs/v1.1.md)和[三机模板](configs/selfsigned.example.yaml)，旧版证书参数已移除。
+## 安装与升级
 
-**当前进度**　[1.0 内部构建](docs/v1.md) 已接入 Android VPN、订阅、Mihomo 扩展、自动回退与切网重建。运行效果待验收。双机时仅在 WireGuard 出口运行 [xtund](docs/server.md)。
+1. 在 [Releases](https://github.com/trizomx/xtun/releases) 下载对应版本的 ARM64 APK。仓库内的安装包是内部调试版。下载后可用同页的 SHA256SUMS 校验。
+2. 使用 1.3 回程纠错时，先断开客户端，在 C 上[升级 xtund](docs/v1.3.md)。1.3 的客户端和服务端需要配对使用，关闭 FEC 也不能与旧协议互通。
+3. 在手机上安装 APK，导入自己的 YAML，选择规则模式并授权 VPN。参考[三机配置模板](configs/selfsigned.example.yaml)填写节点和指纹。模板仅含占位符，勿把实际订阅、密钥或证书私钥提交到仓库。
 
-## 交接导航
+## 三机链路
 
-| 读者 | 从这里开始 |
-|---|---|
-| 产品与客户端 | [首次连接、状态和异常](docs/product.md) |
-| 订阅维护者 | [节点字段及兼容策略](docs/yaml.md) · [示例订阅](configs/xtun.example.yaml) |
-| 内核与服务端 | [集成方案](docs/integration.md) · [网络架构](docs/architecture.md) · [会话草案](docs/protocol.md) |
-| 部署维护者 | [单机、双机部署设计与回滚](docs/server.md) |
-| 开发与测试 | [环境与构建](docs/build.md) · [测试验收](docs/testing.md) · [参考源码与许可证](docs/references.md) |
-| 新 Codex 任务 | [开发约定](AGENTS.md) · [按阶段实施](docs/roadmap.md) |
+| 位置 | 职责 |
+| --- | --- |
+| A | 接收手机 IPv4 上行，将 TCP 连接转到 C 的代理入口 |
+| B | 有状态转发 IPv6 UDP，保持回包的地址和端口一致 |
+| C | 运行上行代理、xtund 和 WireGuard 入站。xtund 默认在回环 TCP 58800 和 UDP 58800 工作，安装包的 WG 后端为回环 UDP 45399 |
 
-## 需要验证的问题
+手机主动建立 UDP 映射。上行业务和内层确认经 A 到 C，WG 加密数据经 B 返回。外层 TCP 仍有确认流量，UDP 也需要绑定和保活。面板 RTT 来自上行 Ping 和 UDP Pong，未包含末端代理与目标站点耗时。
 
-家庭宽带 IPv6 去程绕路，IPv6 下行正常。目标是通过 IPv4 TCP 上传业务和内层确认，使用 IPv6 UDP 接收加密数据报。手机主动建立 IPv6 回包状态。IPv4 TCP 本身仍有反向确认，IPv6 也有少量绑定与保活。受限时回退到已授权的 IPv4 通道。
+## 功能与限制
 
-**没有配置 xtun 就不做额外处理。** 普通订阅直接走 Mihomo 原流程，不插入节点、不改写规则、不发起额外探测。在原代理节点添加 [`xtun-opts`](docs/yaml.md)，通过 `download-proxy` 引用已有 WireGuard 节点。非对称传输需要配套内核和服务端，详见交付说明。尽量保留原节点名、策略组、规则、DNS 和订阅来源，升级前检查协议过滤条件。
+- [规则模式](docs/v1.2.md) 支持内联节点、策略组和离线 GeoIP / GeoSite。未配置 xTUN 的节点不会发起回程探测。
+- [FEC 设置](docs/v1.3.md) 支持自动、固定和关闭。纠错会增加流量，不能解除带宽限制。公网丢包恢复和切网表现仍待验收。
+- [会话协议](docs/protocol.md) · [订阅字段](docs/yaml.md) · [源码与许可证](docs/references.md) · [验证计划](docs/testing.md) · [开发记录](docs/roadmap.md)
 
-## 新任务启动语
-
-> 阅读 AGENTS.md 和 docs/roadmap.md，先执行 bash scripts/check.sh 并检查 CI。按照第一个未通过的里程碑推进，保留 Android 单 APK 和原 YAML 兼容目标。先交付可复现的测试，再报告哪些结论需要真机实测。不要把实验程序部署到公网。
-
-[查看构建记录](https://github.com/trizomx/xtun/actions/workflows/verify.yml)
+旧版文档和原始安装包按版本保留。需要复现旧环境时从[版本记录](CHANGELOG.md)进入相应标签，避免混用脚本。

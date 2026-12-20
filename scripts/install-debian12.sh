@@ -51,4 +51,12 @@ cat <<YAML
       relay-port: 58800
       cert-sha256: "$pin"
       fallback: true
+      fec:
+        enable: true
+        mode: auto
+        algorithm: reed-solomon
+        data-shards: 8
+        parity-shards: 2
+        max-delay: 5
+        max-overhead: 0.30
 YAML

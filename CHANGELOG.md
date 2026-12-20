@@ -1,0 +1,12 @@
+# xTUN 版本记录
+
+原有预检与方案提交保留在主线。后续按可核实的开发阶段整理提交，Git 时间表示此次归档时间。0.2 离线预览的说明见 [预检记录](docs/preview.md)，完整 VPN 从 1.0 开始发布。
+
+| 版本 | 开发内容 | 来源及配套 |
+| --- | --- | --- |
+| [1.0.0](https://github.com/trizomx/xtun/releases/tag/v1.0.0) | Android VPN、Mihomo 扩展、UDP 回程、自动回退和切网恢复 | 从 1.0 源码归档恢复。搭配 1.0 xtund 和原证书方式 |
+| [1.1.0](https://github.com/trizomx/xtun/releases/tag/v1.1.0) | 自签身份、指纹校验、Alpine 安装、Debian 安装与卸载 | 从 1.1 归档和 Debian r3 脚本恢复。搭配 1.1 xtund |
+| [1.2.0](https://github.com/trizomx/xtun/releases/tag/v1.2.0) | 规则模式、策略组、地理库、链式预热和连接诊断 | 原始 APK 保留。源码由相邻版本和构建记录还原，未验证逐字节复现。沿用 1.1 xtund |
+| [1.3.0](https://github.com/trizomx/xtun/releases/tag/v1.3.0) | 回程分组纠错、会话认证、去重、反馈、统计与升级工具 | 使用 1.3 工作区源码与对应安装包。帧版本升为 3，需同时升级两端 |
+
+各版本均为内部预发布。安装包来自留存产物，独立的 release-archive 分支按版本保存并校验附件。日常开发使用 main。签名私钥和实际订阅不在仓库中。
