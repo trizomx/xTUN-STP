@@ -1,4 +1,6 @@
-# xtun
+# xTUN
+
+[1.2 规则模式](docs/v1.2.md) 默认按订阅分流，内置 GeoIP 和 GeoSite。此版源码从相邻版本还原，原始 APK 单独归档。
 
 面向普通用户的 Android 双栈代理客户端。目标体验是**安装一个 APK → 导入订阅 → 首次授权 VPN 并连接**。用户不需要手改 YAML、安装 WireGuard、运行第二个 VPN 或配置路由器。
 

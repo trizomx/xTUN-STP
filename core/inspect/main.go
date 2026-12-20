@@ -22,9 +22,12 @@ type node struct {
 	Fallback bool
 }
 type report struct {
-	Rules bool
-	Nodes []node
-	Error string
+	Rules                  bool
+	Groups, BuiltinGroups  []group
+	RuleList, BuiltinRules []string
+	RuleCount              int
+	Nodes                  []node
+	Error                  string
 }
 
 func inspect(data []byte) (r report) {
@@ -34,7 +37,7 @@ func inspect(data []byte) (r report) {
 		}
 	}()
 	var doc struct {
-		Rules         []string         `yaml:"rules"`
+		Policy        policy           `yaml:",inline"`
 		RuleProviders map[string]any   `yaml:"rule-providers"`
 		Nodes         []map[string]any `yaml:"proxies"`
 		Providers     map[string]any   `yaml:"proxy-providers"`
@@ -43,7 +46,11 @@ func inspect(data []byte) (r report) {
 	if decoder.Decode(&doc) != nil || decoder.Decode(new(yaml.Node)) != io.EOF {
 		return report{Error: "YAML 格式错误，请检查缩进和字段类型"}
 	}
-	r.Rules = len(doc.Rules) > 0 && len(doc.RuleProviders) == 0
+	defer func() {
+		if r.Error == "" {
+			r.describe(doc.Policy)
+		}
+	}()
 	if len(doc.Providers) > 0 {
 		return report{Error: "仅支持内联 proxies，请选择完整的 YAML 订阅"}
 	}

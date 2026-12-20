@@ -43,7 +43,7 @@ class TunnelService : VpnService() {
         nm.createNotificationChannel(NotificationChannel("vpn","VPN",NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this,1,Intent(this,TunnelService::class.java).setAction(STOP),PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
-        val note = Notification.Builder(this,"vpn").setContentTitle("xtun").setContentText(text)
+        val note = Notification.Builder(this,"vpn").setContentTitle("xTUN").setContentText(text)
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .addAction(Notification.Action.Builder(null,"断开",stop).build()).build()
@@ -60,7 +60,7 @@ class TunnelService : VpnService() {
         signature = ""
         try {
             display("正在启动…")
-            tun = requireNotNull(Builder().setSession("xtun").setMtu(1380)
+            tun = requireNotNull(Builder().setSession("xTUN").setMtu(1380)
                 .addAddress("198.18.0.1",30).addAddress("fdfe:dcba:9876::1",126)
                 .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("198.18.0.2")
                 .addDisallowedApplication(packageName).establish())
@@ -93,6 +93,26 @@ class TunnelService : VpnService() {
         server = null
     }
 
+    private fun diagnosis(code: String): String {
+        val stage = when (code.substringBefore('_')) {
+            "TARGET" -> "中转地址格式错误"
+            "DIAL" -> "上行代理拨号失败"
+            "TLS" -> "中转 TLS 握手失败"
+            "HELLO" -> "中转认证请求发送失败"
+            "SESSION" -> "未收到有效中转会话"
+            "CONFIRM" -> "UDP 绑定确认发送失败"
+            "READY" -> "中转未确认就绪"
+            "WGSTART" -> "WG 初始化失败"
+            "RESOLVE" -> "下行地址解析失败"
+            "STREAM" -> "WG 握手期间上行中断"
+            "AUTH" -> "证书、指纹或令牌错误"
+            "WG" -> "WG 握手超时"
+            "UDP" -> "UDP 绑定失败"
+            else -> "连接失败"
+        }
+        return "$stage [$code]"
+    }
+
     private fun retry(reason: String = "连接中断") {
         cancelCore()
         val stamp = generation
@@ -112,7 +132,7 @@ class TunnelService : VpnService() {
             local = LocalServerSocket(name)
             server = local
             proc = ProcessBuilder(File(applicationInfo.nativeLibraryDir,"libxtun.so").path,"vpn")
-                .directory(cacheDir).redirectError(File("/dev/null")).start()
+                .directory(GeoData.home(this).apply { mkdirs() }).redirectError(File("/dev/null")).start()
             child = proc
         } catch (_: Exception) { finishSession("内核启动失败"); return }
         var ready = false
@@ -120,8 +140,16 @@ class TunnelService : VpnService() {
         handler.postDelayed({ if (generation == stamp && !ready) retry() },55000)
         ioPool.execute {
             try {
+                try { GeoData.prepare(this) } catch (_: Exception) {
+                    handler.post { if (generation == stamp) finishSession("地理数据库校验失败，请检查空间或重新安装") }
+                    return@execute
+                }
                 val profile = Profile.read(this)
+                val builtin = profile.optBoolean("Builtin") || !profile.optBoolean("Rules")
+                val route = profile.optString("Mode","rule")
                 val req = JSONObject().put("Config",profile.getString("Config"))
+                    .put("Mode",if (route=="rule" && profile.optBoolean("Builtin")) "builtin" else route)
+                    .put("Choices",profile.optJSONObject(if (builtin) "BuiltinChoices" else "Choices") ?: JSONObject())
                     .put("Node",profile.getString("Node")).put("Socket",name)
                 proc.outputStream.write((req.toString()+"\n").toByteArray())
                 proc.outputStream.flush()
@@ -142,7 +170,8 @@ class TunnelService : VpnService() {
                                 }
                                 line == "FAIL WG" -> retry("WireGuard 握手超时")
                                 line == "FAIL UDP" -> retry("UDP 下行不可用")
-                                line == "FAIL LINK" -> retry("上行或中转不可用")
+                                line.startsWith("FAIL ") -> retry(diagnosis(line.removePrefix("FAIL ")))
+                                line == "EMPTY" -> finishSession("规则集为空，请检查订阅和网络")
                                 line == "INVALID" -> finishSession("配置无效，请检查节点、DNS 和规则")
                                 line == "READY" -> {
                                     ready = true
@@ -151,6 +180,12 @@ class TunnelService : VpnService() {
                                 }
                                 line.startsWith("STATE ") -> {
                                     val parts = line.split(" ")
+                                    val failure = parts.getOrNull(1)?.takeIf { it.startsWith("ERROR_") }
+                                    if (failure != null) {
+                                        mode = diagnosis(failure.removePrefix("ERROR_"))
+                                        if (req.getString("Node").isNotEmpty()) retry(mode) else display(mode)
+                                        return@post
+                                    }
                                     val rtt = parts.getOrNull(2)?.toLongOrNull() ?: -1
                                     mode = when (parts.getOrNull(1)) {
                                         "UDP4","UDP6" -> "已连接 · IPv${parts[1].last()} UDP" +

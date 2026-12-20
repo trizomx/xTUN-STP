@@ -60,8 +60,8 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         with(page) {
-            label("xtun", 32, ink, true)
-            label("ANDROID    /    1.1     ·     Mihomo 1.19.35", 13, muted)
+            label("xTUN", 32, ink, true)
+            label("ANDROID    /    1.2.0     ·     Mihomo 1.19.35", 13, muted)
             with(card(ink)) {
                 network = label("未连接", 22, -1, true)
                 selected = label("请先导入订阅", 15, 0xff9fe6d7.toInt())
@@ -142,7 +142,17 @@ class MainActivity : Activity() {
     private fun drawStatus() {
         val active = TunnelService.active
         network.text = TunnelService.status
-        selected.text = profile?.optString("Node")?.ifEmpty { "按订阅规则" } ?: "请先导入订阅"
+        selected.text = profile?.let { p ->
+            when (p.optString("Mode","rule")) {
+                "direct" -> "直连"
+                "global" -> "全局 · "+selectedNode(p)
+                else -> if (p.optBoolean("Rules") && !p.optBoolean("Builtin"))
+                    "规则 · "+(p.optJSONObject("Choices")?.optString("节点选择")?.takeIf { it.isNotBlank() }
+                        ?: if (p.optJSONArray("Groups")?.optJSONObject(0)?.optString("Name")=="节点选择")
+                            p.getJSONArray("Groups").getJSONObject(0).getString("Default") else "按订阅分流")
+                    else "规则 · "+selectedNode(p)
+            }
+        } ?: "请先导入订阅"
         connect.text = if (active) "断开" else "连接"
         connect.isEnabled = active || (profile != null && !busy)
         edits.forEach { it.isEnabled = !active && !busy }
@@ -180,11 +190,11 @@ class MainActivity : Activity() {
                 val error = result.optString("Error")
                 if (error.isNotEmpty()) message.text = error
                 else {
-                    val list = result.getJSONArray("Nodes")
-                    val prior = profile?.optString("Node")
-                    val keep = prior != null && ((prior == "" && result.optBoolean("Rules")) ||
-                        (0 until list.length()).any { list.getJSONObject(it).getString("Name")==prior })
-                    val chosen = if (keep) prior else list.getJSONObject(0).getString("Name")
+                    val chosen = selectedNode(result.put("Node",profile?.optString("Node") ?: ""))
+                    if (uri==null && url==profile?.optString("URL")) {
+                        for (key in listOf("Mode","Choices","Builtin","BuiltinChoices"))
+                            profile?.opt(key)?.let { result.put(key,it) }
+                    }
                     profile?.let {
                         val previous = JSONObject(it.toString())
                         previous.remove("Previous")
@@ -205,37 +215,95 @@ class MainActivity : Activity() {
             drawStatus()
         } catch (_: Exception) { message.text = "保存失败，请检查设备密钥库和存储空间" }
     }
+    private val modes = linkedMapOf("rule" to "规则","global" to "全局","direct" to "直连")
+    private fun visible(p: JSONObject): List<JSONObject> {
+        val a = p.getJSONArray("Nodes")
+        val nodes = (0 until a.length()).map { a.getJSONObject(it) }
+        val hidden = nodes.flatMap { listOf(it.optString("Via"),it.optString("Download")) }.toSet()
+        return nodes.filterNot { it.getString("Name") in hidden }.ifEmpty { nodes }
+    }
+    private fun selectedNode(p: JSONObject): String {
+        val names = visible(p).map { it.getString("Name") }
+        return p.optString("Node").takeIf { it in names } ?: names.first()
+    }
     private fun render(report: JSONObject) {
         rows.removeAllViews()
-        val nodes = report.getJSONArray("Nodes")
-        message.text = "共 ${nodes.length()} 个节点 · 点选后在顶部连接"
-        fun option(name: String, detail: String) {
-            val chosen = report.getString("Node")==name
-            with(rows.card(if (chosen) 0xffdaf3eb.toInt() else -1)) {
-                label(if (chosen) "●  当前选择" else "○  选择",13,teal,true)
-                label(name.ifEmpty { "按订阅规则" },18,ink,true)
-                label(detail,14,muted)
-                setOnClickListener {
-                    if (!TunnelService.active && !busy) {
-                        val copy = JSONObject(report.toString()).put("Node",name)
-                        save(copy)
-                        network.requestRectangleOnScreen(android.graphics.Rect(0,0,network.width,network.height))
+        val nodes = visible(report)
+        val mode = report.optString("Mode","rule")
+        val sub = report.optBoolean("Rules") && !report.optBoolean("Builtin")
+        val current = selectedNode(report)
+        message.text = "共 ${nodes.size} 个节点 · 断开后可修改配置"
+        fun change(key: String,value: Any) {
+            if (TunnelService.active || busy) {
+                Toast.makeText(this,"请先断开连接",Toast.LENGTH_SHORT).show()
+                return
+            }
+            save(JSONObject(report.toString()).put(key,value))
+        }
+        with(rows.card()) {
+            label("流量模式",19,ink,true)
+            val bar = LinearLayout(this@MainActivity)
+            addView(bar)
+            modes.forEach { (id,title) -> bar.action(title,mode==id) { change("Mode",id) } }
+            label("GeoIP  ·  GeoSite     离线库已内置",13,muted)
+            when (mode) {
+                "direct" -> label("所有流量直连",14,muted)
+                "global" -> label("所有流量通过选中节点",14,muted)
+                else -> {
+                    val rules = report.optJSONArray(if (sub) "RuleList" else "BuiltinRules")
+                    val count = if (sub) report.optInt("RuleCount") else rules?.length() ?: 0
+                    val source = if (sub) "订阅规则" else "内置规则"
+                    if (rules!=null) {
+                        action("$source  ·  $count 条   ›") {
+                            val list = Array(rules.length()) { i ->
+                                "${i+1}    "+rules.getString(i).replace("XTUN-SELECTED",current)
+                            }
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle(if (count>list.size) "$source · 前 500 条" else source)
+                                .setItems(list,null).setPositiveButton("关闭",null).show()
+                        }
+                    } else label("升级后请重新导入订阅以查看规则详情",14,muted)
+                    if (report.optBoolean("Rules") && rules!=null)
+                        action(if (sub) "改用内置规则" else "恢复订阅规则") { change("Builtin",sub) }
+                    val groups = report.optJSONArray(if (sub) "Groups" else "BuiltinGroups")
+                    if (groups!=null && groups.length()>0) label("策略组",17,ink,true)
+                    for (i in 0 until (groups?.length() ?: 0)) {
+                        val g = groups!!.getJSONObject(i)
+                        val name = g.getString("Name")
+                        val items = g.getJSONArray("Options")
+                        val options = List(items.length()) { items.getString(it) }
+                        val key = if (sub) "Choices" else "BuiltinChoices"
+                        val choices = JSONObject(report.optJSONObject(key)?.toString() ?: "{}")
+                        val value = choices.optString(name).takeIf { it in options } ?: g.getString("Default")
+                        val labels = options.map { if (it=="XTUN-SELECTED") current else it }.toTypedArray()
+                        val pos = options.indexOf(value)
+                        action("$name   ·   ${labels[pos]}   ›") {
+                            android.app.AlertDialog.Builder(this@MainActivity).setTitle(name)
+                                .setSingleChoiceItems(labels,pos) { dialog,index ->
+                                    dialog.dismiss()
+                                    change(key,choices.put(name,options[index]))
+                                }.setNegativeButton("取消",null).show()
+                        }
+                    }
+                    if (sub) {
+                        label("分流出口由订阅规则和策略组决定",13,muted)
+                        return
                     }
                 }
             }
         }
-        if (report.optBoolean("Rules")) option("","沿用订阅策略组和规则，可能包含直连")
-        for (i in 0 until nodes.length()) {
-            val item = nodes.getJSONObject(i)
-            val detail = buildString {
-                append(item.getString("Type").uppercase())
-                item.getString("Via").takeIf { it.isNotEmpty() }?.let { append(" · 经由 $it") }
-                item.getString("Download").takeIf { it.isNotEmpty() }?.let {
-                    append("\nUDP 下行 → $it")
-                    append(if (item.getBoolean("Fallback")) " · 可回退" else " · 禁止回退")
-                }
+        if (mode=="direct") return
+        for (item in nodes) {
+            val name = item.getString("Name")
+            val chosen = current==name
+            with(rows.card(if (chosen) 0xffdaf3eb.toInt() else -1)) {
+                label(if (chosen) "●  当前选择" else "○  选择",13,teal,true)
+                label(name,18,ink,true)
+                label(item.getString("Type").uppercase() +
+                    (if (item.optString("Via").isNotEmpty()) " · 链式代理" else "") +
+                    (if (item.optBoolean("Fallback")) " · 可回退" else ""),14,muted)
+                setOnClickListener { change("Node",name) }
             }
-            option(item.getString("Name"),detail)
         }
     }
     override fun onDestroy() { inspector.close(); super.onDestroy() }

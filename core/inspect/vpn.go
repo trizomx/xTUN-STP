@@ -41,8 +41,9 @@ func receiveFD(name string) int {
 }
 func vpn(out *os.File) {
 	var req struct {
-		Socket, Node string
-		Config       []byte
+		Socket, Node, Mode string
+		Choices            map[string]string
+		Config             []byte
 	}
 	if json.NewDecoder(io.LimitReader(os.Stdin, 2<<20)).Decode(&req) != nil {
 		return
@@ -54,7 +55,8 @@ func vpn(out *os.File) {
 	}
 	dir, _ := os.Getwd()
 	C.SetHomeDir(dir)
-	if inspect(req.Config).Error != "" {
+	r := inspect(req.Config)
+	if r.Error != "" {
 		fmt.Fprintln(out, "INVALID")
 		return
 	}
@@ -64,9 +66,11 @@ func vpn(out *os.File) {
 		return
 	}
 	raw := config.DefaultRawConfig()
-	raw.Proxy = src.Proxy
-	raw.DNS = src.DNS
-	raw.Hosts = src.Hosts
+	warmNode, ok := configure(raw, src, r, req.Mode, req.Node, req.Choices)
+	if !ok {
+		fmt.Fprintln(out, "INVALID")
+		return
+	}
 	raw.DNS.Enable = true
 	raw.DNS.Listen = ""
 	raw.LogLevel = log.SILENT
@@ -77,27 +81,6 @@ func vpn(out *os.File) {
 	raw.Tun.MTU = 1380
 	raw.Tun.AutoRoute = false
 	raw.Tun.AutoDetectInterface = false
-	if req.Node == "" {
-		if len(src.Rule) == 0 || len(src.RuleProvider) > 0 {
-			fmt.Fprintln(out, "INVALID")
-			return
-		}
-		raw.ProxyGroup = src.ProxyGroup
-		raw.Rule = src.Rule
-		raw.SubRules = src.SubRules
-	} else {
-		found := false
-		for _, p := range src.Proxy {
-			if p["name"] == req.Node {
-				found = true
-			}
-		}
-		if !found {
-			return
-		}
-		raw.ProxyGroup = []map[string]any{{"type": "select", "name": "XTUN-SELECTED", "proxies": []any{req.Node}}}
-		raw.Rule = []string{"MATCH,XTUN-SELECTED"}
-	}
 	adapter.XTunStatus = func(mode string, ms int64) { fmt.Fprintln(out, "STATE", mode, ms) }
 	cfg, e := config.ParseRawConfig(raw)
 	if e != nil {
@@ -108,8 +91,14 @@ func vpn(out *os.File) {
 	if !listener.GetTunConf().Enable {
 		return
 	}
-	if req.Node != "" {
-		if warm, ok := cfg.Proxies[req.Node].Adapter().(interface{ Warm(context.Context) error }); ok {
+	for _, provider := range cfg.RuleProviders {
+		if provider.Count() == 0 {
+			fmt.Fprintln(out, "EMPTY")
+			return
+		}
+	}
+	if warmNode != "" && cfg.Proxies[warmNode] != nil {
+		if warm, ok := cfg.Proxies[warmNode].Adapter().(interface{ Warm(context.Context) error }); ok {
 			ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 			defer cancel()
 			if err := warm.Warm(ctx); err != nil {
