@@ -50,7 +50,8 @@ cat <<YAML
       upload-server: "127.0.0.1"
       relay-port: 58800
       cert-sha256: "$pin"
-      fallback: true
+      fallback: false
+      arq: true
       fec:
         enable: true
         mode: auto

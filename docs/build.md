@@ -1,8 +1,8 @@
 # 云端环境与复现
 
-## 1.3 构建
+## 1.4 构建
 
-在仓库根目录执行 `bash scripts/build-1.3.sh`。需要 Linux、Go 1.25.5、JDK 17、Gradle 8.11.1 和 Android SDK 35。脚本会构建两种 Linux 架构的 xtund 和 Android ARM64 调试包，并在 dist/v1.3 输出压缩包与 SHA256SUMS。首次构建需下载依赖。本地新生成的调试签名可能无法直接覆盖安装归档版。
+在仓库根目录执行 `bash scripts/build-1.4.sh`。需要 Linux、Go 1.25.5、JDK 17、Gradle 8.11.1 和 Android SDK 35。脚本会构建两种 Linux 架构的 xtund 和 Android ARM64 调试包，并在 dist/v1.4 输出压缩包与 SHA256SUMS。首次构建需下载依赖。本地新生成的调试签名可能无法直接覆盖安装归档版。
 
 校验下载的附件时，将同一版本全部附件与校验表放在单独目录运行 `sha256sum -c SHA256SUMS`。仅下载 APK 时，可直接对照表中同名文件的摘要。发布分支上传留存产物，不使用 CI 临时签名覆盖历史 APK。
 

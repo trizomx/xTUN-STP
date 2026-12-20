@@ -1,5 +1,7 @@
 # 订阅兼容约定 · 草案 v1
 
+[1.4](v1.4.md) 支持 xtun-opts.arq 布尔开关。交付订阅保持 fallback 为 false，直到用户另行指定。
+
 1.3 配置与迁移见 [FEC 参数说明](v1.3.md)。
 
 1.1 自签模式新增 cert-sha256，需填写 C 的 64 位十六进制证书指纹，省略 server-name。参见[三机示例](../configs/selfsigned.example.yaml)。
@@ -8,7 +10,8 @@
 ```yaml
 xtun-opts:
   download-proxy: 香港-WG
-  fallback: true
+  fallback: false
+  arq: true
 ```
 
 ## 字段和路径

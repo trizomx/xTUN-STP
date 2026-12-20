@@ -31,7 +31,7 @@ trap 'rm -f -- "$tmp"' EXIT
 install -m 0755 "$bin" "$tmp"
 mv -fT "$tmp" "$exe"
 if systemctl restart xtund.service && sleep 2 && systemctl is-active --quiet xtund.service; then
-  echo 'xtund 1.3 已启动。身份文件与服务配置未改动，请使用 1.3 客户端。'
+  echo 'xtund 1.4 已启动。身份文件与服务配置未改动，请使用 1.4 客户端。'
   echo "如需回退，执行 sh rollback-debian.sh $backup"
 else
   echo '服务启动失败，正在恢复原程序。' >&2

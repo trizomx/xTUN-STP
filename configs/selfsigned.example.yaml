@@ -1,4 +1,4 @@
-# 1.3 三机模板。替换所有占位符后导入。此文件不包含实际凭据。
+# 1.4 三机模板。替换所有占位符后导入。此文件不包含实际凭据。
 proxies:
   - name: "netlab xhttp"
     type: vless
@@ -20,7 +20,8 @@ proxies:
       upload-server: "127.0.0.1"
       relay-port: 58800
       cert-sha256: "REPLACE_WITH_C_SHA256"
-      fallback: true
+      fallback: false
+      arq: true
       fec:
         enable: true
         mode: auto

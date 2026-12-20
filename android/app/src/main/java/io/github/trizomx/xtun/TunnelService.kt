@@ -101,6 +101,8 @@ class TunnelService : VpnService() {
         var lost = 0L
         var residual = 0L
         var repaired = 0L
+        var requests = 0L
+        var retried = 0L
         var received = 0L
         var parity = 0L
         var reordered = 0L
@@ -114,6 +116,8 @@ class TunnelService : VpnService() {
             lost += s.getLong("Lost")
             residual += s.getLong("Residual")
             repaired += s.getLong("Recovered")
+            requests += s.getLong("Requests")
+            retried += s.getLong("Retransmitted")
             received += s.getLong("DataBytes")
             parity += s.getLong("ParityBytes")
             reordered += s.getLong("Reordered")
@@ -122,9 +126,11 @@ class TunnelService : VpnService() {
             val m = s.getInt("M")
             val ratio = if (m>0) " · 目标 $k+$m" else if (state=="自动") " · 暂无冗余" else ""
             val jitter = if (probes>=2) "${s.getLong("Jitter")} ms" else "—"
+            val arq = if (s.optBoolean("ARQ")) "ARQ 补回 $retried 包  ·  请求 $requests 次" else "ARQ 已关闭"
             return "FEC $state$ratio  ·  本次连接\n" +
                 "原始丢包 ${percent(lost,total)}  →  剩余 ${percent(residual,total)}\n" +
-                "恢复 $repaired 包  ·  接收冗余 ${percent(parity,received)}\n" +
+                "FEC 恢复 $repaired 包  ·  接收冗余 ${percent(parity,received)}\n" +
+                "$arq\n" +
                 "乱序 $reordered 包  ·  RTT 波动 $jitter"
         }
     }

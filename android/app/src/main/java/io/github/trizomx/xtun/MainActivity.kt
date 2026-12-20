@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
         with(page) {
             label("xTUN", 32, ink, true)
-            label("ANDROID    /    1.3.0     ·     Mihomo 1.19.35", 13, muted)
+            label("ANDROID    /    1.4.0     ·     Mihomo 1.19.35", 13, muted)
             with(card(ink)) {
                 network = label("未连接", 22, -1, true)
                 selected = label("请先导入订阅", 15, 0xff9fe6d7.toInt())
@@ -232,6 +232,19 @@ class MainActivity : Activity() {
         val names = visible(p).map { it.getString("Name") }
         return p.optString("Node").takeIf { it in names } ?: names.first()
     }
+    private fun fallbackLabel(report: JSONObject, name: String): String {
+        val nodes = report.getJSONArray("Nodes")
+        var cursor = name
+        repeat(nodes.length()) {
+            val node = (0 until nodes.length()).firstOrNull { nodes.getJSONObject(it).optString("Name")==cursor }
+                ?.let { nodes.getJSONObject(it) } ?: return ""
+            if (node.optString("Download").isNotBlank())
+                return if (node.optBoolean("Fallback")) "自动回退已开启" else "自动回退已关闭"
+            cursor = node.optString("Via")
+            if (cursor.isEmpty()) return ""
+        }
+        return ""
+    }
     private fun render(report: JSONObject) {
         rows.removeAllViews()
         val nodes = visible(report)
@@ -290,6 +303,10 @@ class MainActivity : Activity() {
                                     change(key,choices.put(name,options[index]))
                                 }.setNegativeButton("取消",null).show()
                         }
+                        if (sub && name=="节点选择") {
+                            val hint = fallbackLabel(report,value)
+                            if (hint.isNotEmpty()) label(hint,13,muted)
+                        }
                     }
                     if (sub) {
                         label("分流出口由订阅规则和策略组决定",13,muted)
@@ -307,7 +324,7 @@ class MainActivity : Activity() {
                 label(name,18,ink,true)
                 label(item.getString("Type").uppercase() +
                     (if (item.optString("Via").isNotEmpty()) " · 链式代理" else "") +
-                    (if (item.optBoolean("Fallback")) " · 可回退" else ""),14,muted)
+                    fallbackLabel(report,name).let { if (it.isEmpty()) "" else " · $it" },14,muted)
                 setOnClickListener { change("Node",name) }
             }
         }

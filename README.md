@@ -2,12 +2,14 @@
 
 Android 8 及以上版本的 ARM64 代理客户端。xTUN 基于 Mihomo，使用 Android VPN 接管流量。订阅中的普通节点沿用原出站，带 `xtun-opts` 的节点可将上行和回程分到不同链路。
 
-**[下载 1.3.0 预发布版](https://github.com/trizomx/xtun/releases/tag/v1.3.0)** · [版本记录](CHANGELOG.md) · [构建与校验](docs/build.md)
+**[1.4.0 升级指南](docs/v1.4.md)** · FEC 后有限选择性重传，交付配置关闭回退。
+
+**[下载 1.4.0 预发布版](https://github.com/trizomx/xtun/releases/tag/v1.4.0)** · [版本记录](CHANGELOG.md) · [构建与校验](docs/build.md)
 
 ## 安装与升级
 
 1. 在 [Releases](https://github.com/trizomx/xtun/releases) 下载对应版本的 ARM64 APK。仓库内的安装包是内部调试版。下载后可用同页的 SHA256SUMS 校验。
-2. 使用 1.3 回程纠错时，先断开客户端，在 C 上[升级 xtund](docs/v1.3.md)。1.3 的客户端和服务端需要配对使用，关闭 FEC 也不能与旧协议互通。
+2. 先断开客户端，在 C 上[升级 xtund](docs/v1.4.md)。1.4 的客户端和服务端需要配对使用，关闭 FEC 也不能与旧协议互通。
 3. 在手机上安装 APK，导入自己的 YAML，选择规则模式并授权 VPN。参考[三机配置模板](configs/selfsigned.example.yaml)填写节点和指纹。模板仅含占位符，勿把实际订阅、密钥或证书私钥提交到仓库。
 
 ## 三机链路
