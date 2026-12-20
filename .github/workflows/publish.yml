@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(cat VERSION)
-          [[ "$version" =~ ^v1\.[0-3]\.0$ ]]
+          [[ "$version" =~ ^v1\.[0-4]\.0$ ]]
           cd "$version"
           sha256sum -c SHA256SUMS
           gh release upload "$version" ./* --repo "$GITHUB_REPOSITORY"
