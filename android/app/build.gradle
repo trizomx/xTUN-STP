@@ -5,12 +5,21 @@ plugins {
 android {
     namespace 'io.github.trizomx.xtun'
     compileSdk 35
+    sourceSets.main.jniLibs.srcDir '../../dist/jni'
+    sourceSets.main.assets.srcDir '../../dist/assets'
+    sourceSets.main.assets.srcDir '../../dist/demo'
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/libxtun.so']
+        }
+    }
     defaultConfig {
         applicationId 'io.github.trizomx.xtun'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1-dev'
+        versionCode 3
+        versionName '1.0.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -18,3 +27,19 @@ android {
     }
 }
 kotlin { jvmToolchain(17) }
+
+// Keep direct Gradle builds and the shell/CI entry point on the same core.
+def coreDir = file('../../core')
+def buildInspector = tasks.register('buildInspector', Exec) {
+    workingDir file('../..')
+    inputs.dir(coreDir)
+    inputs.file(file('../../scripts/overlay.py'))
+    inputs.dir(file('../../internal/link'))
+    inputs.file(file('../../scripts/core.sh'))
+    outputs.file(file('../../dist/jni/arm64-v8a/libxtun.so'))
+    outputs.file(file('../../dist/assets/Mihomo-LICENSE.txt'))
+    inputs.file(file('../../configs/xtun.example.yaml'))
+    outputs.file(file('../../dist/demo/xtun.example.yaml'))
+    commandLine 'bash', 'scripts/core.sh', 'android'
+}
+tasks.named('preBuild').configure { dependsOn(buildInspector) }

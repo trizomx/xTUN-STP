@@ -1,6 +1,6 @@
 # 会话草案
 
-当前自检只把固定四字节经 TCP4 回环读出，再用 UDP6 回环发送。没有线上协议、身份认证或流量转发功能。
+1.0 实现见 internal/link、cmd/xtund 和 core/adapter。TLS 1.3 流使用 1 字节版本、1 字节类型和 2 字节大端长度，载荷上限 65507 字节。Hello 认证后返回临时 Session。手机发送 XT1B 加 32 字节会话号，收到 XT1C 加随机挑战，再通过 TLS Confirm 回传挑战。Ready 后 Payload 传递完整 WG 数据报，回包由中转 UDP 原样发回。Ping 的 16 字节随机数经 UDP XT1P 回显。旧的四字节自检独立保留。
 
 以下流程只针对实际启用的 xtun 会话。没有配置时不进入该流程，普通连接完全交由 Mihomo 处理。
 

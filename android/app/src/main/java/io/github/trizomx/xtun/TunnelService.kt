@@ -1,0 +1,196 @@
+package io.github.trizomx.xtun
+
+import android.app.*
+import android.content.Intent
+import android.net.*
+import android.os.*
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
+
+class TunnelService : VpnService() {
+    companion object {
+        @Volatile var active = false
+        @Volatile var status = "未连接"
+        const val STOP = "xtun.stop"
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val ioPool = Executors.newCachedThreadPool()
+    private val cm by lazy { getSystemService(ConnectivityManager::class.java) }
+    private var tun: ParcelFileDescriptor? = null
+    private var child: java.lang.Process? = null
+    private var server: LocalServerSocket? = null
+    private var generation = 0
+    private var signature = ""
+    private var failures = 0
+    private var registered = false
+    private val changed = Runnable { refresh() }
+    private val callback = object : ConnectivityManager.NetworkCallback() {
+        private fun update() {
+            handler.removeCallbacks(changed)
+            handler.postDelayed(changed, 700)
+        }
+        override fun onAvailable(network: Network) = update()
+        override fun onLost(network: Network) = update()
+        override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) = update()
+    }
+
+    private fun display(text: String) {
+        status = text
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("vpn","VPN",NotificationManager.IMPORTANCE_LOW))
+        val stop = PendingIntent.getService(this,1,Intent(this,TunnelService::class.java).setAction(STOP),PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
+        val note = Notification.Builder(this,"vpn").setContentTitle("xtun").setContentText(text)
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .addAction(Notification.Action.Builder(null,"断开",stop).build()).build()
+        startForeground(41,note)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, id: Int): Int {
+        if (intent?.action == STOP) {
+            finishSession("已断开")
+            return START_NOT_STICKY
+        }
+        if (active) return START_NOT_STICKY
+        active = true
+        signature = ""
+        try {
+            display("正在启动…")
+            tun = requireNotNull(Builder().setSession("xtun").setMtu(1380)
+                .addAddress("198.18.0.1",30).addAddress("fdfe:dcba:9876::1",126)
+                .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("198.18.0.2")
+                .addDisallowedApplication(packageName).establish())
+            cm.registerDefaultNetworkCallback(callback,handler)
+            registered = true
+            refresh()
+        } catch (_: Exception) { finishSession("无法建立 VPN，请检查系统授权") }
+        return START_NOT_STICKY
+    }
+
+    private fun refresh() {
+        if (!active) return
+        val net = cm.activeNetwork
+        val lp = net?.let { cm.getLinkProperties(it) }
+        val key = "$net/${lp?.interfaceName}/${lp?.linkAddresses?.map { it.address.hostAddress }?.sortedBy { it }}"
+        if (signature == key) return
+        signature = key
+        cancelCore()
+        failures = 0
+        if (net == null || lp == null) { display("等待网络恢复…"); return }
+        setUnderlyingNetworks(arrayOf(net))
+        launchCore()
+    }
+
+    private fun cancelCore() {
+        generation++
+        child?.destroyForcibly()
+        child = null
+        runCatching { server?.close() }
+        server = null
+    }
+
+    private fun retry(reason: String = "连接中断") {
+        cancelCore()
+        val stamp = generation
+        val seconds = 1 shl minOf(5, failures++)
+        display("$reason · ${seconds} 秒后重连")
+        handler.postDelayed({ if (active && generation == stamp) launchCore() },seconds * 1000L)
+    }
+
+    private fun launchCore() {
+        val fd = tun ?: return
+        val stamp = ++generation
+        display(if (failures == 0) "正在启动…" else "正在恢复连接…")
+        val name = "xtun-" + UUID.randomUUID()
+        val local: LocalServerSocket
+        val proc: java.lang.Process
+        try {
+            local = LocalServerSocket(name)
+            server = local
+            proc = ProcessBuilder(File(applicationInfo.nativeLibraryDir,"libxtun.so").path,"vpn")
+                .directory(cacheDir).redirectError(File("/dev/null")).start()
+            child = proc
+        } catch (_: Exception) { finishSession("内核启动失败"); return }
+        var ready = false
+        var mode = ""
+        handler.postDelayed({ if (generation == stamp && !ready) retry() },55000)
+        ioPool.execute {
+            try {
+                val profile = Profile.read(this)
+                val req = JSONObject().put("Config",profile.getString("Config"))
+                    .put("Node",profile.getString("Node")).put("Socket",name)
+                proc.outputStream.write((req.toString()+"\n").toByteArray())
+                proc.outputStream.flush()
+                local.accept().use { socket ->
+                    require(socket.peerCredentials.uid == android.os.Process.myUid())
+                    socket.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
+                    socket.outputStream.write(1)
+                }
+                local.close()
+                proc.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        handler.post {
+                            if (generation != stamp) return@post
+                            when {
+                                line == "FAIL AUTH" -> {
+                                    cancelCore()
+                                    display("证书或令牌错误 · 流量已暂停，请断开并检查配置")
+                                }
+                                line == "FAIL WG" -> retry("WireGuard 握手超时")
+                                line == "FAIL UDP" -> retry("UDP 下行不可用")
+                                line == "FAIL LINK" -> retry("上行或中转不可用")
+                                line == "INVALID" -> finishSession("配置无效，请检查节点、DNS 和规则")
+                                line == "READY" -> {
+                                    ready = true
+                                    failures = 0
+                                    display(mode.ifEmpty { "VPN 已启动" })
+                                }
+                                line.startsWith("STATE ") -> {
+                                    val parts = line.split(" ")
+                                    val rtt = parts.getOrNull(2)?.toLongOrNull() ?: -1
+                                    mode = when (parts.getOrNull(1)) {
+                                        "UDP4","UDP6" -> "已连接 · IPv${parts[1].last()} UDP" +
+                                            if (rtt >= 0) " · $rtt ms" else ""
+                                        "FALLBACK" -> "已回退 · 原代理双向传输"
+                                        "RETRY" -> "下行中断 · 正在重建…"
+                                        "ERROR" -> "下行重建失败"
+                                        else -> "正在连接…"
+                                    }
+                                    if (ready) display(mode)
+                                    if (parts.getOrNull(1) == "ERROR" && req.getString("Node").isNotEmpty()) retry()
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Errors are reported without configuration data.
+            } finally {
+                handler.post { if (generation == stamp && active) retry() }
+            }
+        }
+    }
+
+    private fun finishSession(message: String) {
+        active = false
+        status = message
+        handler.removeCallbacksAndMessages(null)
+        if (registered) runCatching { cm.unregisterNetworkCallback(callback) }
+        registered = false
+        cancelCore()
+        tun?.close()
+        tun = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+    override fun onRevoke() { handler.post { finishSession("VPN 授权已撤销") } }
+    override fun onDestroy() {
+        if (active) finishSession("已停止")
+        ioPool.shutdownNow()
+        super.onDestroy()
+    }
+}
