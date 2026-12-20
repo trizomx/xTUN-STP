@@ -1,0 +1,23 @@
+name: Attach archived builds
+on:
+  push:
+    branches: [release-archive]
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and attach the selected version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          [[ "$version" =~ ^v1\.[0-3]\.0$ ]]
+          cd "$version"
+          sha256sum -c SHA256SUMS
+          gh release upload "$version" ./* --repo "$GITHUB_REPOSITORY"
