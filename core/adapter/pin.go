@@ -28,6 +28,11 @@ func (s *splitProxy) relayTLS() *tls.Config {
 	if !s.pinned {
 		return cfg
 	}
+	// The built-in leaf name is only a local verification name. Sending it
+	// as SNI can cause a sniffing proxy to replace the loopback destination.
+	if s.sni == "xtund.invalid" {
+		cfg.ServerName = ""
+	}
 	// VerifyConnection replaces the public CA check with an exact DER pin,
 	// then checks validity, name and server usage against the pinned leaf.
 	cfg.InsecureSkipVerify = true

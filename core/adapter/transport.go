@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -22,7 +23,36 @@ var errReturn = errors.New("udp return unavailable")
 var errHandshake = errors.New("wireguard handshake timeout")
 var errIdentity = errors.New("relay authentication failed")
 
+type setupFailure string
+
+func (f setupFailure) Error() string { return string(f) }
+
+// Return only allow-listed stages and causes over the Android IPC channel.
+// Mihomo may flatten wrapped errors to text including addresses and paths.
+func stageFailure(stage string, e error) error {
+	cause := "OTHER"
+	if e == nil {
+		cause = "PROTOCOL"
+	} else {
+		msg := strings.ToLower(e.Error())
+		for _, match := range [][2]string{
+			{"timeout", "TIMEOUT"}, {"deadline", "TIMEOUT"}, {"refused", "REFUSED"},
+			{"reset", "RESET"}, {"eof", "EOF"}, {"closed", "EOF"}, {"unreachable", "ROUTE"},
+			{"no route", "ROUTE"}, {"no such host", "DNS"}, {"certificate", "CERT"},
+			{"reality", "REALITY"}, {"tls", "TLS"}, {"canceled", "CANCEL"},
+		} {
+			if strings.Contains(msg, match[0]) {
+				cause = match[1]
+				break
+			}
+		}
+	}
+	return setupFailure(stage + "_" + cause)
+}
 func XTunReason(e error) string {
+	if f, ok := e.(setupFailure); ok {
+		return string(f)
+	}
 	switch e {
 	case errHandshake:
 		return "WG"
@@ -34,8 +64,6 @@ func XTunReason(e error) string {
 		return "LINK"
 	}
 }
-
-var errControl = errors.New("relay setup failed")
 
 type splitProxy struct {
 	C.ProxyAdapter
@@ -96,11 +124,11 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	}()
 	meta := &C.Metadata{NetWork: C.TCP}
 	if e = meta.SetRemoteAddress(net.JoinHostPort(s.upload, strconv.Itoa(s.port))); e != nil {
-		return nil, errControl
+		return nil, stageFailure("TARGET", e)
 	}
 	stream, e := s.ProxyAdapter.DialContext(ctx, meta)
 	if e != nil {
-		return nil, errControl
+		return nil, stageFailure("DIAL", e)
 	}
 	defer func() {
 		if !keep {
@@ -114,17 +142,17 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 		if errors.Is(e, errIdentity) || errors.As(e, &verify) {
 			return nil, errIdentity
 		}
-		return nil, errControl
+		return nil, stageFailure("TLS", e)
 	}
-	if link.Write(c, link.Hello, []byte(s.token)) != nil {
-		return nil, errControl
+	if e = link.Write(c, link.Hello, []byte(s.token)); e != nil {
+		return nil, stageFailure("HELLO", e)
 	}
 	k, id, e := link.Read(c)
 	if e == nil && k == link.Denied {
 		return nil, errIdentity
 	}
 	if e != nil || k != link.Session || len(id) != link.Size {
-		return nil, errControl
+		return nil, stageFailure("SESSION", e)
 	}
 	u.SetDeadline(time.Now().Add(2500 * time.Millisecond))
 	if _, e = u.Write(append([]byte(link.Probe), id...)); e != nil {
@@ -135,12 +163,12 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	if e != nil || n != 4+link.Size || string(data[:4]) != link.Proof {
 		return nil, errReturn
 	}
-	if link.Write(c, link.Confirm, data[4:n]) != nil {
-		return nil, errControl
+	if e = link.Write(c, link.Confirm, data[4:n]); e != nil {
+		return nil, stageFailure("CONFIRM", e)
 	}
 	k, _, e = link.Read(c)
 	if e != nil || k != link.Ready {
-		return nil, errControl
+		return nil, stageFailure("READY", e)
 	}
 	c.SetDeadline(time.Time{})
 	u.SetDeadline(time.Time{})
@@ -164,7 +192,7 @@ func (s *splitProxy) start(ctx context.Context, b *returnBind, ip netip.Addr) er
 	w, e := outbound.NewWireGuard(opt)
 	if e != nil {
 		b.shutdown()
-		return e
+		return stageFailure("WGSTART", e)
 	}
 	ok := false
 	defer func() {
@@ -174,7 +202,7 @@ func (s *splitProxy) start(ctx context.Context, b *returnBind, ip netip.Addr) er
 		}
 	}()
 	if e = w.StartXTun(ctx, b); e != nil {
-		return e
+		return stageFailure("WGSTART", e)
 	}
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
@@ -185,7 +213,7 @@ func (s *splitProxy) start(ctx context.Context, b *returnBind, ip netip.Addr) er
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-b.done:
-			return errControl
+			return setupFailure("STREAM")
 		case <-timeout.C:
 			return errHandshake
 		case <-tick.C:
@@ -218,7 +246,7 @@ func (s *splitProxy) recover(old *returnBind) {
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
 	if _, e := s.open(ctx); e != nil {
-		XTunStatus("ERROR", -1)
+		XTunStatus("ERROR_"+XTunReason(e), -1)
 	}
 }
 func (s *splitProxy) reset() {
@@ -231,9 +259,15 @@ func (s *splitProxy) reset() {
 }
 func (s *splitProxy) open(ctx context.Context) (C.ProxyAdapter, error) {
 	resolved := false
-	for _, resolve := range []func(context.Context, string) (netip.Addr, error){resolver.ResolveIPv6, resolver.ResolveIPv4} {
+	for index, resolve := range []func(context.Context, string) (netip.Addr, error){resolver.ResolveIPv6, resolver.ResolveIPv4} {
 		lookup, cancel := context.WithTimeout(ctx, 3*time.Second)
-		ip, e := resolve(lookup, s.opt.Server)
+		ip, e := netip.ParseAddr(s.opt.Server)
+		if e != nil {
+			ip, e = resolve(lookup, s.opt.Server)
+		} else if ip.Unmap().Is4() != (index == 1) {
+			cancel()
+			continue
+		}
 		cancel()
 		if e != nil {
 			continue
@@ -255,7 +289,7 @@ func (s *splitProxy) open(ctx context.Context) (C.ProxyAdapter, error) {
 		return nil, ctx.Err()
 	}
 	if !resolved {
-		return nil, errControl
+		return nil, setupFailure("RESOLVE")
 	}
 	if s.fallback {
 		s.degraded = true
