@@ -15,6 +15,7 @@ class MainActivity : Activity() {
     private val teal = 0xff00665d.toInt()
     private val paper = 0xfff1f6f5.toInt()
     private val inspector by lazy { Inspector(applicationContext) }
+    private lateinit var quality: TextView
     private lateinit var network: TextView
     private lateinit var message: TextView
     private lateinit var rows: LinearLayout
@@ -61,10 +62,12 @@ class MainActivity : Activity() {
         setContentView(scroll)
         with(page) {
             label("xTUN", 32, ink, true)
-            label("ANDROID    /    1.2.0     ·     Mihomo 1.19.35", 13, muted)
+            label("ANDROID    /    1.3.0     ·     Mihomo 1.19.35", 13, muted)
             with(card(ink)) {
                 network = label("未连接", 22, -1, true)
                 selected = label("请先导入订阅", 15, 0xff9fe6d7.toInt())
+                quality = label("",14,0xffc8f5eb.toInt())
+                quality.visibility = 8
                 connect = action("连接", true) {
                     if (TunnelService.active) {
                         startService(Intent(this@MainActivity,TunnelService::class.java).setAction(TunnelService.STOP))
@@ -142,6 +145,9 @@ class MainActivity : Activity() {
     private fun drawStatus() {
         val active = TunnelService.active
         network.text = TunnelService.status
+        val metrics = TunnelService.quality
+        quality.visibility = if (metrics.isEmpty()) 8 else 0
+        if (quality.text != metrics) quality.text = metrics
         selected.text = profile?.let { p ->
             when (p.optString("Mode","rule")) {
                 "direct" -> "直连"

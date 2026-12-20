@@ -13,6 +13,7 @@ class TunnelService : VpnService() {
     companion object {
         @Volatile var active = false
         @Volatile var status = "未连接"
+        @Volatile var quality = ""
         const val STOP = "xtun.stop"
     }
 
@@ -60,7 +61,7 @@ class TunnelService : VpnService() {
         signature = ""
         try {
             display("正在启动…")
-            tun = requireNotNull(Builder().setSession("xTUN").setMtu(1380)
+            tun = requireNotNull(Builder().setSession("xTUN").setMtu(1360)
                 .addAddress("198.18.0.1",30).addAddress("fdfe:dcba:9876::1",126)
                 .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("198.18.0.2")
                 .addDisallowedApplication(packageName).establish())
@@ -86,11 +87,46 @@ class TunnelService : VpnService() {
     }
 
     private fun cancelCore() {
+        quality = ""
         generation++
         child?.destroyForcibly()
         child = null
         runCatching { server?.close() }
         server = null
+    }
+
+    // Aggregate rates from packet counts, not an average of unequal sample percentages.
+    private class Metrics {
+        var total = 0L
+        var lost = 0L
+        var residual = 0L
+        var repaired = 0L
+        var received = 0L
+        var parity = 0L
+        var reordered = 0L
+        var probes = 0
+        fun percent(n: Long, d: Long) = if (d==0L) "—" else
+            String.format(java.util.Locale.ROOT,"%.2f%%",100.0*n/d)
+        fun update(line: String): String {
+            val pieces = line.split(" ",limit=3)
+            val s = JSONObject(pieces[2])
+            total += s.getLong("Total")
+            lost += s.getLong("Lost")
+            residual += s.getLong("Residual")
+            repaired += s.getLong("Recovered")
+            received += s.getLong("DataBytes")
+            parity += s.getLong("ParityBytes")
+            reordered += s.getLong("Reordered")
+            val state = when (pieces[1]) { "fixed" -> "固定"; "auto" -> "自动"; else -> "关闭" }
+            val k = s.getInt("K")
+            val m = s.getInt("M")
+            val ratio = if (m>0) " · 目标 $k+$m" else if (state=="自动") " · 暂无冗余" else ""
+            val jitter = if (probes>=2) "${s.getLong("Jitter")} ms" else "—"
+            return "FEC $state$ratio  ·  本次连接\n" +
+                "原始丢包 ${percent(lost,total)}  →  剩余 ${percent(residual,total)}\n" +
+                "恢复 $repaired 包  ·  接收冗余 ${percent(parity,received)}\n" +
+                "乱序 $reordered 包  ·  RTT 波动 $jitter"
+        }
     }
 
     private fun diagnosis(code: String): String {
@@ -137,6 +173,7 @@ class TunnelService : VpnService() {
         } catch (_: Exception) { finishSession("内核启动失败"); return }
         var ready = false
         var mode = ""
+        var metrics = Metrics()
         handler.postDelayed({ if (generation == stamp && !ready) retry() },55000)
         ioPool.execute {
             try {
@@ -164,6 +201,9 @@ class TunnelService : VpnService() {
                         handler.post {
                             if (generation != stamp) return@post
                             when {
+                                line.startsWith("FEC ") -> {
+                                    if (mode.startsWith("已连接")) quality = metrics.update(line)
+                                }
                                 line == "FAIL AUTH" -> {
                                     cancelCore()
                                     display("证书、指纹或令牌错误 · 流量已暂停，请断开并检查配置")
@@ -187,6 +227,7 @@ class TunnelService : VpnService() {
                                         return@post
                                     }
                                     val rtt = parts.getOrNull(2)?.toLongOrNull() ?: -1
+                                    if (rtt<0) { quality = ""; metrics = Metrics() } else metrics.probes++
                                     mode = when (parts.getOrNull(1)) {
                                         "UDP4","UDP6" -> "已连接 · IPv${parts[1].last()} UDP" +
                                             if (rtt >= 0) " · $rtt ms" else ""
