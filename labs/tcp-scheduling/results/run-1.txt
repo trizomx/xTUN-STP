@@ -1,0 +1,13 @@
+=== RUN   TestSchedule
+    schedule_test.go:499: scene=0 policy=0 delivered=2000 p50_us=20686 p95_us=21530 p99_us=22714 late=0 depth=0 extra=0 issued=2000
+    schedule_test.go:499: scene=0 policy=1 delivered=2000 p50_us=20773 p95_us=25974 p99_us=36104 late=393 depth=63 extra=0 issued=2000
+    schedule_test.go:499: scene=0 policy=2 delivered=2000 p50_us=20836 p95_us=31996 p99_us=89897 late=410 depth=53 extra=0 issued=2000
+    schedule_test.go:499: scene=1 policy=1 delivered=2000 p50_us=20872 p95_us=92175 p99_us=132408 late=521 depth=119 extra=0 issued=2000
+    schedule_test.go:499: scene=1 policy=2 delivered=2000 p50_us=20860 p95_us=86701 p99_us=88658 late=396 depth=69 extra=140 issued=2000
+    schedule_test.go:499: scene=1 policy=0 delivered=2000 p50_us=20927 p95_us=118053 p99_us=137235 late=0 depth=0 extra=0 issued=2000
+    schedule_test.go:499: scene=2 policy=2 delivered=2000 p50_us=20992 p95_us=117355 p99_us=137172 late=476 depth=121 extra=0 issued=2000
+    schedule_test.go:499: scene=2 policy=0 delivered=2000 p50_us=20955 p95_us=118452 p99_us=138596 late=0 depth=0 extra=0 issued=2000
+    schedule_test.go:499: scene=2 policy=1 delivered=2000 p50_us=20881 p95_us=117296 p99_us=137430 late=480 depth=119 extra=0 issued=2000
+--- PASS: TestSchedule (21.64s)
+PASS
+IPv4 A XHTTP bytes [up,down] [278033, 6223]

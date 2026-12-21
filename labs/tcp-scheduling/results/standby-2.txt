@@ -1,0 +1,7 @@
+=== RUN   TestSchedule
+    schedule_test.go:539: scene=0 policy=3 delivered=2000 p50_us=20791 p95_us=22720 p99_us=24344 late=0 depth=0 extra=0 issued=2000
+    schedule_test.go:539: scene=1 policy=3 delivered=2000 p50_us=20826 p95_us=64286 p99_us=83874 late=1 depth=2 extra=267 issued=2000
+    schedule_test.go:539: scene=2 policy=3 delivered=2000 p50_us=20915 p95_us=117525 p99_us=137796 late=0 depth=0 extra=0 issued=2000
+--- PASS: TestSchedule (7.12s)
+PASS
+IPv4 A XHTTP bytes [up,down] [102788, 4866]
