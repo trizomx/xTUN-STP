@@ -1,0 +1,6 @@
+=== RUN   TestFixedTCP
+    tcp_test.go:361: IPv6 B stream bytes up=1590 down=3575829
+    tcp_test.go:365: validated 3 x 1 MiB HTTP 200 and 100 x 1200 byte UDP echoes; pure inner TCP ACKs=560; WG frames up=670 down=2581
+--- PASS: TestFixedTCP (1.18s)
+PASS
+IPv4 A XHTTP bytes [up,down] [209652, 5969]
