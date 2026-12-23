@@ -1,0 +1,53 @@
+startup_ms 832
+window 5 63.54 99 69 170 34.60 85 9
+window 10 92.48 100 88 137 54.49 85 9
+window 15 102.13 99 121 179 59.28 85 9
+window 20 97.62 101 80 114 47.19 85 9
+window 25 99.30 100 125 175 48.20 85 9
+window 30 85.88 100 165 198 45.68 85 9
+window 35 78.01 100 101 151 64.68 85 9
+window 40 89.97 100 100 147 45.07 85 9
+window 45 89.76 101 89 137 45.92 85 9
+window 50 46.56 100 231 378 40.31 85 9
+window 55 54.95 100 101 157 42.62 85 9
+window 60 80.43 99 107 167 48.14 84 9
+feedback repair none 5 frames 561526 records 34014
+silent_drops 0
+repair none 5 XHTTP uplink bytes 7708892
+startup_ms 2105
+window 5 61.24 99 68 123 51.23 85 9
+window 10 75.92 101 83 110 73.92 85 9
+window 15 72.67 99 109 163 34.90 85 9
+window 20 77.59 100 72 110 54.91 85 9
+window 25 67.53 101 105 120 60.68 85 9
+window 30 63.12 99 77 175 55.98 85 9
+window 35 54.74 100 118 160 59.04 85 9
+window 40 71.51 101 81 129 68.53 85 9
+window 45 57.46 100 93 154 51.11 85 9
+window 50 64.07 99 102 156 49.84 85 9
+window 55 68.16 101 81 116 59.84 85 9
+window 60 68.58 100 86 139 54.05 84 9
+feedback repair loss 5 frames 456991 records 30364
+silent_drops 0
+repair loss 5 XHTTP uplink bytes 6953496
+startup_ms 1938
+probe_at_fault 5000 52
+probe_at_fault 7500 51
+window 5 61.87 100 81 138 39.06 85 9
+feedback repair cut 5 frames 72286 records 5939
+silent_drops 0
+repair cut 5 XHTTP uplink bytes 1222639
+startup_ms 834
+probe_at_fault 5000 848
+probe_at_fault 7500 848
+window 5 17.83 99 748 848 32.43 85 9
+feedback repair all 5 frames 38959 records 4841
+silent_drops 0
+repair all 5 XHTTP uplink bytes 933963
+startup_ms 821
+probe_at_fault 5000 48
+probe_at_fault 7500 51
+window 5 56.41 100 139 177 30.27 85 9
+feedback repair silent 5 frames 62777 records 5848
+silent_drops 89
+repair silent 5 XHTTP uplink bytes 1146126

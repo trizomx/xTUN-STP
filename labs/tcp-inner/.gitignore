@@ -1,0 +1,4 @@
+/tmp*/
+*.pem
+*.test
+__pycache__/

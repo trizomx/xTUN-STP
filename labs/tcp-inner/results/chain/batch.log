@@ -1,0 +1,16 @@
+feedback repair none 5 frames 98202 records 7041
+repair none 5 XHTTP uplink bytes 1424975
+feedback repair loss 5 frames 64968 records 5861
+repair loss 5 XHTTP uplink bytes 1211496
+feedback repair cut 5 frames 79600 records 6291
+repair cut 5 XHTTP uplink bytes 1309378
+feedback repair all 5 frames 40618 records 4966
+repair all 5 XHTTP uplink bytes 914796
+feedback repair loss 5 frames 54053 records 4942
+repair loss 5 XHTTP uplink bytes 897146
+feedback repair none 5 frames 70810 records 6191
+repair none 5 XHTTP uplink bytes 1121620
+feedback repair none 5 frames 72858 records 6248
+repair none 5 XHTTP uplink bytes 1129683
+feedback repair loss 5 frames 63650 records 5367
+repair loss 5 XHTTP uplink bytes 1039329

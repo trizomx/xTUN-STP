@@ -1,0 +1,11 @@
+repair none 5 XHTTP uplink bytes 2078645
+repair loss 5 XHTTP uplink bytes 1836232
+tuned loss 5 XHTTP uplink bytes 1283590
+repair cut 5 XHTTP uplink bytes 1960285
+repair all 5 XHTTP uplink bytes 1341170
+tuned loss 5 XHTTP uplink bytes 1466631
+repair loss 5 XHTTP uplink bytes 1758532
+repair none 5 XHTTP uplink bytes 1723314
+repair loss 5 XHTTP uplink bytes 1371075
+tuned loss 5 XHTTP uplink bytes 1340882
+repair none 5 XHTTP uplink bytes 2104301

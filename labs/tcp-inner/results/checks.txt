@@ -1,0 +1,17 @@
+diagnosis/matrix.csv 18 runs 2160 probes
+chain/wg.csv 7 runs 840 probes
+chain/xhttp.csv 11 runs 1320 probes
+xhttp none median uplink bytes 2078645
+xhttp loss median uplink bytes 1758532
+chain/batch.csv 8 runs 960 probes
+feedback frames, records 544759 46907
+batch none feedback frame count 241870 records 19480 feedback bytes per frame 1.53
+batch none median uplink bytes 1129683
+batch loss feedback frame count 182671 records 16170 feedback bytes per frame 1.682
+batch loss median uplink bytes 1039329
+chain/recheck.csv 6 runs 720 probes
+feedback frames, records 376807 376807
+recheck none feedback frame count 189239 records 189239 feedback bytes per frame 19.0
+recheck none median uplink bytes 2211958
+recheck loss feedback frame count 187568 records 187568 feedback bytes per frame 19.0
+recheck loss median uplink bytes 2239903
