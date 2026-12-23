@@ -1,5 +1,11 @@
 # xTUN 版本记录
 
+## 主线开发进展
+
+- Alpha3 研究归档了 [18 轮本地对照](labs/window-audit/README.md)。下一项先测两种回程共用的用户态 TCP 路径。
+- [1.5.0-alpha2](docs/v1.5-alpha2.md) 将六路回程迁到 XHTTP，支持 IPv4 和 IPv6。升级时需同步调整中转的 TCP 目标。保留 UDP。卸载脚本增加显式强制模式。
+- [1.5.0-alpha1](docs/v1.5.md) 记录早期独立 TCP 入口，仅作历史参考。
+
 ## [1.4.0 预发布版](https://github.com/trizomx/xtun/releases/tag/v1.4.0)
 
 新增 FEC 后的有限选择性重传、尾部缺包提示、补回计数和回退状态。需同步升级两端，详见 [使用说明](docs/v1.4.md)。

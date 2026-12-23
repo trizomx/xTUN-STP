@@ -1,5 +1,9 @@
 # xTUN
 
+[Alpha3 实验数据](labs/window-audit/README.md) · [下一项优先研究用户态 TCP 协议栈](docs/roadmap.md#alpha3-研究顺序)。正式版参数未变。
+
+[Debian 卸载与强制卸载](docs/debian12.md#卸载)
+
 Android 8 及以上版本的 ARM64 代理客户端。xTUN 基于 Mihomo，使用 Android VPN 接管流量。订阅中的普通节点沿用原出站，带 `xtun-opts` 的节点可将上行和回程分到不同链路。
 
 **[1.4.0 升级指南](docs/v1.4.md)** · FEC 后有限选择性重传，交付配置关闭回退。
@@ -29,3 +33,11 @@ Android 8 及以上版本的 ARM64 代理客户端。xTUN 基于 Mihomo，使用
 - [会话协议](docs/protocol.md) · [订阅字段](docs/yaml.md) · [源码与许可证](docs/references.md) · [验证计划](docs/testing.md) · [开发记录](docs/roadmap.md)
 
 旧版文档和原始安装包按版本保留。需要复现旧环境时从[版本记录](CHANGELOG.md)进入相应标签，避免混用脚本。
+
+## 1.5 传输研究
+
+[1.5.0-alpha2 试用指南](docs/v1.5-alpha2.md) 复用 XHTTP 入站，替换旧 TCP 回程。
+
+[1.5.0-alpha1 本地试用指南](docs/v1.5.md) 支持六路 TCP 回程，默认仍用 UDP。
+
+[多路 TCP 实验记录](labs/tcp-inner/AUTH.md)和[复现方法](labs/tcp-inner/README.md)仅用于本地研究。当前发布版仍使用 UDP 回程。
