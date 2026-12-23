@@ -54,6 +54,23 @@ func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
 				if _, ok := parsePin(opts[key]); !ok {
 					return nil, fmt.Errorf("%s.cert-sha256 需要 64 位十六进制证书指纹", path)
 				}
+			case "transport":
+				if opts[key] != "udp" && opts[key] != "xhttp" {
+					return nil, fmt.Errorf("%s.transport 应为 udp 或 xhttp", path)
+				}
+				if opts[key] == "xhttp" {
+					if _, e := parseXReturn(node, opts); e != nil {
+						return nil, fmt.Errorf("%s %w", path, e)
+					}
+					for _, k := range []string{"fec", "arq"} {
+						if _, ok := opts[k]; ok {
+							return nil, fmt.Errorf("%s XHTTP 模式请移除 %s", path, k)
+						}
+					}
+					if opts["fallback"] == true {
+						return nil, fmt.Errorf("%s XHTTP 实验模式需要关闭回退", path)
+					}
+				}
 			case "arq":
 				if _, ok := opts[key].(bool); !ok {
 					return nil, fmt.Errorf("%s.arq 应为布尔值", path)

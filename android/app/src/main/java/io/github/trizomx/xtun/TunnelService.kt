@@ -143,6 +143,7 @@ class TunnelService : VpnService() {
             "HELLO" -> "中转认证请求发送失败"
             "SESSION" -> "未收到有效中转会话"
             "CONFIRM" -> "UDP 绑定确认发送失败"
+            "XHTTP" -> "XHTTP 回程未建立，请检查入站、转发与认证"
             "READY" -> "中转未确认就绪"
             "WGSTART" -> "WG 初始化失败"
             "RESOLVE" -> "下行地址解析失败"
@@ -234,7 +235,14 @@ class TunnelService : VpnService() {
                                     }
                                     val rtt = parts.getOrNull(2)?.toLongOrNull() ?: -1
                                     if (rtt<0) { quality = ""; metrics = Metrics() } else metrics.probes++
-                                    mode = when (parts.getOrNull(1)) {
+                                    val state = parts.getOrNull(1).orEmpty()
+                                    mode = if (state.matches(Regex("XHTTP[46]_[0-6]"))) {
+                                        val live = state.last()
+                                        val route = "XHTTP"
+                                        if (live == '0') "$route 回程重连中 · 0/6"
+                                        else "已连接 · IPv${state.substringBefore('_').last()} $route $live/6" +
+                                            if (rtt >= 0) " · $rtt ms" else ""
+                                    } else when (state) {
                                         "UDP4","UDP6" -> "已连接 · IPv${parts[1].last()} UDP" +
                                             if (rtt >= 0) " · $rtt ms" else ""
                                         "FALLBACK" -> "已回退 · 原代理双向传输"

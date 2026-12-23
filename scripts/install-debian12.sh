@@ -61,3 +61,4 @@ cat <<YAML
         max-delay: 5
         max-overhead: 0.30
 YAML
+echo '以上是 UDP 示例。XHTTP 回程请移除 arq 和 fec 并设置 transport: xhttp。详见 v1.5-alpha2.md。'

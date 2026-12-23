@@ -72,6 +72,14 @@ func serve(c net.Conn) {
 	if e != nil || k != link.Configure || len(b) > 512 || json.Unmarshal(b, &fields) != nil {
 		return
 	}
+	if mode, found := fields["transport"]; found {
+		if mode == link.TCPMode {
+			serveTCP(c, key)
+		} else {
+			link.Write(c, link.Denied, nil)
+		}
+		return
+	}
 	arq, ok := fields["arq"].(bool)
 	if !ok {
 		return
@@ -215,6 +223,7 @@ func main() {
 	printPin := flag.Bool("print-pin", false, "initialize if missing, print certificate SHA-256 and exit")
 	secret := flag.String("token-file", "", "shared admission token (mandatory outside loopback)")
 	max := flag.Int("max", 128, "session limit")
+
 	flag.Parse()
 	pair, e := identity(*path)
 	if e != nil {
@@ -261,6 +270,13 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
+	// Raw return frames are only accepted from the local Xray instance.
+	_, port, _ := net.SplitHostPort(*addr)
+	r, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.2", port))
+	if err != nil {
+		log.Fatal(err)
+	}
+	go acceptLanes(r, *max*link.Lanes)
 	go probes()
 	slots := make(chan struct{}, *max)
 	for {

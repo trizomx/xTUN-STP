@@ -1,4 +1,4 @@
-# 1.4 样例，不能直接导入原版 Mihomo。所有地址和凭据仅供测试。
+# 1.5 样例，不能直接导入原版 Mihomo。所有地址和凭据仅供测试。
 proxies:
   - name: 香港01
     type: vless
@@ -13,6 +13,8 @@ proxies:
       token: "REPLACE_WITH_RANDOM_ADMISSION_TOKEN"
       # upload-server: 127.0.0.1  # 单机且允许代理访问回环时启用
       fallback: false
+      # 六路回程需 VLESS REALITY + XHTTP auto，移除 arq 和 fec，设置 transport: xhttp
+      transport: udp
       arq: true
 
   - name: 香港-WG

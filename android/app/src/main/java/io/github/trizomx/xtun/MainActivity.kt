@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
         with(page) {
             label("xTUN", 32, ink, true)
-            label("ANDROID    /    1.4.0     ·     Mihomo 1.19.35", 13, muted)
+            label("ANDROID    /    1.5.0-alpha2     ·     Mihomo 1.19.35", 13, muted)
             with(card(ink)) {
                 network = label("未连接", 22, -1, true)
                 selected = label("请先导入订阅", 15, 0xff9fe6d7.toInt())

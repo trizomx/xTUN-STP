@@ -1,5 +1,9 @@
 # 订阅兼容约定 · 草案 v1
 
+[1.5 alpha2](v1.5-alpha2.md) 使用 transport: xhttp，移除旧 tcp 选项。原 UDP 订阅仍可导入。
+
+[1.5 alpha1](v1.5.md) 在 xtun-opts 下支持 transport: tcp，固定六路，移除 fec、arq，关闭 fallback。缺省或 udp 沿用 1.4。
+
 [1.4](v1.4.md) 支持 xtun-opts.arq 布尔开关。交付订阅保持 fallback 为 false，直到用户另行指定。
 
 1.3 配置与迁移见 [FEC 参数说明](v1.3.md)。

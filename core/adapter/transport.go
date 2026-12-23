@@ -68,7 +68,8 @@ func XTunReason(e error) string {
 }
 
 type splitProxy struct {
-	arq bool
+	xreturn *xhttpReturn
+	arq     bool
 	C.ProxyAdapter
 	fec                link.Options
 	opt                outbound.WireGuardOption
@@ -91,6 +92,10 @@ func NewXTunProxy(p C.Proxy, node, wg map[string]any) (C.Proxy, error) {
 	}
 	o := node["xtun-opts"].(map[string]any)
 	fec, err := link.ParseOptions(o["fec"])
+	if err != nil {
+		return nil, err
+	}
+	s.xreturn, err = parseXReturn(node, o)
 	if err != nil {
 		return nil, err
 	}
@@ -125,16 +130,21 @@ func NewXTunProxy(p C.Proxy, node, wg map[string]any) (C.Proxy, error) {
 	return NewProxy(s), nil
 }
 func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, error) {
-	u, e := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(s.port))))
-	if e != nil {
-		return nil, errReturn
-	}
 	keep := false
-	defer func() {
-		if !keep {
-			u.Close()
+	var u *net.UDPConn
+	var e error
+	if s.xreturn == nil {
+		u, e = net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(s.port))))
+		if e != nil {
+			return nil, errReturn
 		}
-	}()
+
+		defer func() {
+			if !keep {
+				u.Close()
+			}
+		}()
+	}
 	meta := &C.Metadata{NetWork: C.TCP}
 	if e = meta.SetRemoteAddress(net.JoinHostPort(s.upload, strconv.Itoa(s.port))); e != nil {
 		return nil, stageFailure("TARGET", e)
@@ -165,6 +175,9 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 		return nil, stageFailure("TLS", e)
 	}
 	settings, _ := json.Marshal(map[string]any{"fec": s.fec, "arq": s.arq})
+	if s.xreturn != nil {
+		settings, _ = json.Marshal(map[string]string{"transport": link.TCPMode})
+	}
 	if e = link.Write(c, link.Configure, settings); e != nil {
 		return nil, stageFailure("HELLO", e)
 	}
@@ -174,6 +187,45 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	}
 	if e != nil || k != link.Session || len(id) != link.Size {
 		return nil, stageFailure("SESSION", e)
+	}
+	if s.xreturn != nil {
+		addr := net.JoinHostPort(ip.String(), strconv.Itoa(s.port))
+		mode := "XHTTP4"
+		if ip.Is6() {
+			mode = "XHTTP6"
+		}
+		run, cancel := context.WithCancel(context.Background())
+		b := &returnBind{Bind: conn.NewStdNetBind(), stream: c, mode: mode, remote: addr, cancel: cancel, queue: make(chan []byte, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
+		rx := link.TCPReceiver{Active: func(n int) { b.active.Store(int32(n)) }, Send: b.frame,
+			Deliver: func(data []byte) {
+				select {
+				case b.queue <- data:
+				case <-b.done:
+				}
+			},
+			Pong: func(data []byte) {
+				select {
+				case b.pongs <- data:
+				default:
+				}
+			}}
+		dial, closeRoute, err := s.xreturn.dialer(ip)
+		if err != nil {
+			b.shutdown()
+			return nil, stageFailure("XHTTP", err)
+		}
+		rx.Dial = dial
+		go func() { defer b.shutdown(); defer closeRoute(); rx.Run(run, key, id) }()
+		stop := context.AfterFunc(ctx, cancel)
+		k, _, e = link.Read(c)
+		if !stop() || e != nil || k != link.Ready {
+			b.shutdown()
+			return nil, stageFailure("XHTTP", e)
+		}
+		c.SetDeadline(time.Time{})
+		keep = true
+		go func() { c.Read(make([]byte, 1)); b.shutdown() }()
+		return b, nil
 	}
 	u.SetDeadline(time.Now().Add(2500 * time.Millisecond))
 	if _, e = u.Write(append([]byte(link.Probe), id...)); e != nil {
@@ -248,7 +300,7 @@ func (s *splitProxy) start(ctx context.Context, b *returnBind, ip netip.Addr) er
 				s.wg = w
 				s.bind = b
 				ok = true
-				XTunStatus(b.mode, -1)
+				XTunStatus(b.status(), -1)
 				go b.monitor()
 				go func() { <-b.done; s.recover(b) }()
 				return nil

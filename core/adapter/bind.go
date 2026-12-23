@@ -7,7 +7,9 @@ import (
 	"github.com/metacubex/mihomo/internal/link"
 	"github.com/metacubex/wireguard-go/conn"
 	"net"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -15,6 +17,9 @@ import (
 // Send is used by WireGuard for every outbound packet, including handshakes.
 type returnBind struct {
 	conn.Bind
+	active          atomic.Int32
+	remote          string
+	cancel          func()
 	rx              *link.Receiver
 	fecMode         string
 	stream          net.Conn
@@ -29,8 +34,22 @@ type returnBind struct {
 	pongs           chan []byte
 }
 
+func (b *returnBind) status() string {
+	if b.udp == nil {
+		return b.mode + "_" + strconv.Itoa(int(b.active.Load()))
+	}
+	return b.mode
+}
 func (b *returnBind) shutdown() {
-	b.once.Do(func() { close(b.done); b.udp.Close(); b.stream.Close() })
+	b.once.Do(func() {
+		close(b.done)
+		if b.udp != nil {
+			b.udp.Close()
+		} else {
+			b.cancel()
+		}
+		b.stream.Close()
+	})
 }
 func (b *returnBind) BatchSize() int { return 1 }
 func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
@@ -41,6 +60,12 @@ func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
 	}
 	stop := make(chan struct{})
 	b.stop = stop
+	remote := b.remote
+	var port uint16
+	if b.udp != nil {
+		remote = b.udp.RemoteAddr().String()
+		port = uint16(b.udp.LocalAddr().(*net.UDPAddr).Port)
+	}
 	receive := func(pkts [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		select {
 		case <-stop:
@@ -48,7 +73,7 @@ func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
 		case <-b.done:
 			return 0, net.ErrClosed
 		case data := <-b.queue:
-			ep, e := b.ParseEndpoint(b.udp.RemoteAddr().String())
+			ep, e := b.ParseEndpoint(remote)
 			if e != nil {
 				return 0, e
 			}
@@ -57,7 +82,7 @@ func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
 			return 1, nil
 		}
 	}
-	return []conn.ReceiveFunc{receive}, uint16(b.udp.LocalAddr().(*net.UDPAddr).Port), nil
+	return []conn.ReceiveFunc{receive}, port, nil
 }
 func (b *returnBind) Close() error {
 	b.openMu.Lock()
@@ -121,11 +146,15 @@ func (b *returnBind) monitor() {
 	stats := time.NewTicker(2 * time.Second)
 	defer stats.Stop()
 	var rtt, jitter int64
+	rtt = -1
 	var sent time.Time
 	var nonce []byte
 	missed := 0
 	var pending <-chan time.Time
-	wake := b.rx.Wake
+	var wake <-chan struct{}
+	if b.rx != nil {
+		wake = b.rx.Wake
+	}
 	for {
 		select {
 		case <-b.done:
@@ -145,6 +174,10 @@ func (b *returnBind) monitor() {
 				wake = b.rx.Wake
 			}
 		case <-stats.C:
+			if b.udp == nil {
+				XTunStatus(b.status(), rtt)
+				continue
+			}
 			sample := b.rx.Report(time.Now())
 			sample.RTT, sample.Jitter = rtt, jitter
 			payload, _ := json.Marshal(sample)
@@ -153,6 +186,9 @@ func (b *returnBind) monitor() {
 			}
 			XTunQuality(b.fecMode, sample)
 		case <-refresh.C:
+			if b.udp == nil {
+				continue
+			}
 			if _, e := b.udp.Write(append([]byte(link.Probe), b.id...)); e != nil {
 				return
 			}
@@ -179,7 +215,7 @@ func (b *returnBind) monitor() {
 					}
 				}
 				rtt = next
-				XTunStatus(b.mode, rtt)
+				XTunStatus(b.status(), rtt)
 			}
 		}
 	}
