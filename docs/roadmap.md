@@ -1,5 +1,9 @@
 # 开发顺序和交接
 
+## Tsubasa UDP 外层对照
+
+[独立模块和回环结果](../labs/tsubasa/README.md)。已验证上游数据报握手、上行反馈与分离回程。1% 丢包下两种方案接近给定负载，尚未验证真实 WG、XHTTP 或手机表现。
+
 [Alpha3 研究 · 六路窗口和回环丢包](../labs/window-audit/README.md) 基于 Alpha2 的本机实验，未更改发布版参数。
 
 ## Alpha3 研究顺序
