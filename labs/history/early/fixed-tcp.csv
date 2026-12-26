@@ -1,0 +1,4 @@
+run,b_up_bytes,b_down_bytes,pure_acks,wg_up_frames,wg_down_frames
+1,1590,3578286,646,756,2580
+2,1590,3575829,560,670,2581
+3,1590,3583901,471,581,2584
