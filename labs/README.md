@@ -1,4 +1,8 @@
-# xTUN 1.5 多路 TCP 回程研究
+# xTUN 分离传输研究
+
+[历史实验索引](history/README.md) · [窗口和缓冲](window-audit/README.md) · [Tsubasa 独立分支](https://github.com/trizomx/xTUN-STP/tree/research/tsubasa-split/labs/tsubasa)
+
+## 1.5 多路 TCP 回程
 
 **当前基线为六路共享回程连接池。** 先用 fair6 做独立帧对照，再用 tcp-inner 验证真实内层 TCP。正式发布版 1.4 仍用 UDP 回程。这里的程序只用于本地研究，不能当作服务器安装包或手机订阅。
 

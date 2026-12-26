@@ -1,0 +1,26 @@
+scenario,observed
+double NAT unsolicited,blocked
+double NAT bound,delivered
+double NAT different port,blocked
+old CGNAT address,blocked
+rebound CGNAT,delivered
+IPv6 unsolicited,blocked
+IPv6 bound,delivered
+IPv6 wrong source port,blocked
+IPv6 stale address,blocked
+IPv6 new IP before bind,blocked
+IPv6 new IP after bind,delivered
+IPv6 deny all incoming UDP after bind,blocked
+new port before bind,blocked
+new port after bind,delivered
+v4 start,delivered
+v4 idle 4s TTL 3s,blocked
+v4 1s refresh over 5s,delivered
+v6 start,delivered
+v6 idle 4s TTL 3s,blocked
+v6 1s refresh over 5s,delivered
+IPv6 change rebind without new WG handshake,delivered
+TCP after public IP change,failed
+TCP reconnect,ok
+drop every tenth packet,180/200
+100 per second burst 10,34/200

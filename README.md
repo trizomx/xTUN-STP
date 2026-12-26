@@ -4,6 +4,8 @@
 
 [Alpha3 实验数据](labs/window-audit/README.md) · [下一项优先研究用户态 TCP 协议栈](docs/roadmap.md#alpha3-研究顺序)。正式版参数未变。
 
+[历史研究数据和 Tsubasa 对照](labs/history/README.md)
+
 [Debian 卸载与强制卸载](docs/debian12.md#卸载)
 
 Android 8 及以上版本的 ARM64 代理客户端。xTUN 基于 Mihomo，使用 Android VPN 接管流量。订阅中的普通节点沿用原出站，带 `xtun-opts` 的节点可将上行和回程分到不同链路。

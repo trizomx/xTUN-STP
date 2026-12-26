@@ -1,0 +1,67 @@
+package main
+
+import (
+	"fmt"
+	cc "github.com/metacubex/quic-go/congestion"
+	mt "github.com/metacubex/quic-go/monotime"
+	hy "github.com/metacubex/sing-quic/hysteria2/congestion"
+	"math/rand"
+	"time"
+)
+
+type stats struct {
+	cc.RTTStatsProvider
+	rtt time.Duration
+}
+
+func (s *stats) SmoothedRTT() time.Duration { return s.rtt }
+func main() {
+	fmt.Println("cap,lossPct,target,compensation,offeredMbps,deliveredMbps,discardPct")
+	for _, p := range [][3]int{{200, 0, 150}, {200, 1, 150}, {200, 5, 150}, {20, 0, 150}, {20, 0, 18}} {
+		for _, comp := range []bool{false, true} {
+			cap, loss, target := p[0], p[1], p[2]
+			rng := rand.New(rand.NewSource(4457))
+			sender := hy.NewBrutalSender(uint64(target)*125000, false, nil)
+			sender.SetRTTStatsProvider(&stats{rtt: 40 * time.Millisecond})
+			const size = 1252
+			var flight cc.ByteCount
+			var a, l [400]int
+			var seq, ok, sent int
+			var tokens float64
+			for i := 0; i < 120000; i++ {
+				t := mt.Time(time.Duration(i+100000) * 100 * time.Microsecond)
+				j := i % len(a)
+				if a[j]+l[j] > 0 {
+					if comp {
+						sender.OnCongestionEventEx(flight, t, make([]cc.AckedPacketInfo, a[j]), make([]cc.LostPacketInfo, l[j]))
+					}
+					flight -= cc.ByteCount((a[j] + l[j]) * size)
+					a[j], l[j] = 0, 0
+				}
+				tokens = min(float64(cap)*1250, tokens+float64(cap)*12.5)
+				for sender.CanSend(flight) && sender.HasPacingBudget(t) {
+					seq++
+					sender.OnPacketSent(t, flight, cc.PacketNumber(seq), size, true)
+					flight += size
+					if i >= 40000 {
+						sent++
+					}
+					if tokens < size {
+						l[j]++
+						continue
+					}
+					tokens -= size
+					if rng.Intn(100) < loss {
+						l[j]++
+						continue
+					}
+					a[j]++
+					if i >= 40000 {
+						ok++
+					}
+				}
+			}
+			fmt.Printf("%d,%d,%d,%t,%.2f,%.2f,%.2f\n", cap, loss, target, comp, float64(sent*size)/1e6, float64(ok*size)/1e6, 100*float64(sent-ok)/float64(sent))
+		}
+	}
+}

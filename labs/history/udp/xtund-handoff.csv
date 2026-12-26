@@ -1,0 +1,3 @@
+started,upMbps,delay,flows,warm,idle,ip95,Mbps,loaded,p95,samples,lanes,pace,wireMbps,duration,injected,async,wg_socket_drops,wg_drops_all
+1798013885186,2.632,20,5,517,43.18,45.26,39.67,50.27,61.80,145,UDP6,100,45.928,8.003,0,0,129,228
+1798013897423,3.420,20,5,489,43.03,47.01,51.55,55.50,71.17,140,UDP6,100,59.792,8.053,0,1,1,887
