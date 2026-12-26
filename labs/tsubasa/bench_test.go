@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
+	"flag"
 	"fmt"
 
 	"github.com/trizomx/xtun/internal/link"
@@ -16,6 +17,8 @@ import (
 	"testing"
 	"time"
 )
+
+var lossSeed = flag.Int64("loss-seed", 712, "seed for independent return packet loss")
 
 const ms = time.Millisecond
 
@@ -44,7 +47,7 @@ func (p *path) pipe(ctx context.Context, mbps, loss int, read func([]byte) (int,
 	q := make(chan packet, 8192)
 	go func() {
 		defer close(q)
-		rng := prng.New(prng.NewSource(712))
+		rng := prng.New(prng.NewSource(*lossSeed))
 		var next time.Time
 		buf := make([]byte, 65535)
 		for {
@@ -253,7 +256,7 @@ func native(ctx context.Context, local, server *net.UDPConn, app, front, back, b
 }
 
 func TestSplit(t *testing.T) {
-	for _, loss := range []int{0, 1} {
+	for _, loss := range []int{0, 1, 3, 5, 10, 15} {
 		for _, mode := range []string{"raw", "xtun", "tsu"} {
 			t.Run(fmt.Sprintf("%s-%d", mode, loss), func(t *testing.T) {
 				app, backend, up, down, target := setup(t, mode, loss)
@@ -333,6 +336,8 @@ func TestSplit(t *testing.T) {
 				}
 				slices.Sort(delays)
 				seconds := max(4.8, last.Seconds())
+				onTime, _ := slices.BinarySearch(delays, 100.0)
+				fmt.Printf("ONTIME,%s,%d,%d,%d\n", mode, loss, *lossSeed, onTime)
 				fmt.Printf("ROW,%s,%d,%.2f,%d,%.2f,%.2f,%.2f,%d,%d,%d,%.3f,%.3f\n", mode, loss, idle[len(idle)/2], len(idle), float64(len(delays)*size*8)/1e6/seconds, delays[len(delays)/2], delays[len(delays)*95/100], count-len(delays), down.packets.Load()-pk, down.drops.Load()-loss0, float64(down.bytes.Load()-d)/float64(len(delays)*size), float64(up.bytes.Load()-u)*8/1e6/seconds)
 			})
 		}
