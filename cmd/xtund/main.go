@@ -1,4 +1,4 @@
-// xtund relays encrypted WireGuard datagrams. It never handles WG private keys.
+// xtund relays encrypted WireGuard datagrams. Optional embedded WG terminates UDP sessions.
 package main
 
 import (
@@ -112,7 +112,7 @@ func serve(c net.Conn) {
 		return
 	}
 	pending.Delete(string(id))
-	wg, e := net.DialUDP("udp", nil, backend)
+	wg, e := openBackend()
 	if e != nil {
 		return
 	}
@@ -224,7 +224,23 @@ func main() {
 	secret := flag.String("token-file", "", "shared admission token (mandatory outside loopback)")
 	max := flag.Int("max", 128, "session limit")
 
+	config := flag.String("embedded-config", "", "UDP only: single peer WG credentials")
+	check := flag.Bool("check-embedded", false, "check embedded WG configuration and exit")
 	flag.Parse()
+	if *config != "" || *check {
+		if err := loadEmbedded(*config); err != nil {
+			log.Fatal(err)
+		}
+		if *check {
+			w, err := startEmbedded()
+			if err != nil {
+				log.Fatal(err)
+			}
+			w.Close()
+			return
+		}
+		log.Print("UDP backend: embedded WG (IPv4 direct)")
+	}
 	pair, e := identity(*path)
 	if e != nil {
 		log.Fatal(e)

@@ -15,7 +15,7 @@ file=Path('cmd/xtund/main.go').resolve()
 s=file.read_text()
 assert s.count('defer wg.Close()')==1
 (lab/'server.go').write_text(s.replace('defer wg.Close()', '''defer wg.Close()
- if os.Getenv("WGBUF")=="1"{if e:=wg.SetReadBuffer(512<<10);e!=nil{panic(e)}}'''))
+ if os.Getenv("WGBUF")=="1"{if e:=wg.(*net.UDPConn).SetReadBuffer(512<<10);e!=nil{panic(e)}}'''))
 (lab/'server.json').write_text(json.dumps({"Replace":{str(file):str(lab/'server.go')}}))
 PY
 go build -overlay="$LAB/server.json" -o "$LAB/relay" ./cmd/xtund
