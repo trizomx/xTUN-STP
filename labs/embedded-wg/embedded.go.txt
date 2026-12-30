@@ -1,0 +1,245 @@
+// Test-only, one authenticated user-space WireGuard peer and one loopback UDP service.
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/metacubex/mipstack"
+	"github.com/metacubex/wireguard-go/conn"
+	"github.com/metacubex/wireguard-go/device"
+	"github.com/metacubex/wireguard-go/tun"
+)
+
+type labStack struct {
+	*mipstack.Stack
+	events chan tun.Event
+	once   sync.Once
+}
+
+func (s *labStack) File() *os.File           { return nil }
+func (s *labStack) Events() <-chan tun.Event { return s.events }
+func (s *labStack) Close() error             { s.once.Do(func() { close(s.events) }); return s.Stack.Close() }
+
+// WG owns the buffers passed to Send. Only queued copies outlive the call.
+type memoryBind struct {
+	conn.Bind
+	input, output chan []byte
+	done          chan struct{}
+	lock          sync.Mutex
+	stop          chan struct{}
+}
+
+func (b *memoryBind) BatchSize() int { return 32 }
+func (b *memoryBind) Close() error {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	if b.stop != nil {
+		close(b.stop)
+		b.stop = nil
+	}
+	return nil
+}
+func (b *memoryBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	if b.stop != nil {
+		return nil, 0, conn.ErrBindAlreadyOpen
+	}
+	b.stop = make(chan struct{})
+	stop := b.stop
+	recv := func(bufs [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
+		select {
+		case <-b.done:
+			return 0, net.ErrClosed
+		case <-stop:
+			return 0, net.ErrClosed
+		case p := <-b.input:
+			ep, err := b.ParseEndpoint("127.0.0.1:1")
+			if err != nil {
+				return 0, err
+			}
+			eps[0] = ep
+			sizes[0] = copy(bufs[0], p)
+			return 1, nil
+		}
+	}
+	return []conn.ReceiveFunc{recv}, 0, nil
+}
+func (b *memoryBind) Send(bufs [][]byte, _ conn.Endpoint) error {
+	for _, p := range bufs {
+		select {
+		case <-b.done:
+			return net.ErrClosed
+		case b.output <- slices.Clone(p):
+		}
+	}
+	return nil
+}
+
+type embedded struct {
+	*memoryBind
+	wg       *device.Device
+	app      net.PacketConn
+	service  *net.UDPConn
+	deadline time.Time
+	once     sync.Once
+}
+
+func (w *embedded) Close() error {
+	w.once.Do(func() {
+		close(w.done)
+		if w.service != nil {
+			w.service.Close()
+		}
+		if w.app != nil {
+			w.app.Close()
+		}
+		w.wg.Close()
+	})
+	return nil
+}
+func (w *embedded) Write(p []byte) (int, error) {
+	select {
+	case <-w.done:
+		return 0, net.ErrClosed
+	case w.input <- slices.Clone(p):
+		return len(p), nil
+	}
+}
+
+// xtund's single encoding goroutine owns both deadline and Read.
+func (w *embedded) SetReadDeadline(d time.Time) error { w.deadline = d; return nil }
+func (w *embedded) Read(p []byte) (int, error) {
+	var timeout <-chan time.Time
+	if !w.deadline.IsZero() {
+		d := time.Until(w.deadline)
+		if d <= 0 {
+			return 0, os.ErrDeadlineExceeded
+		}
+		select {
+		case v := <-w.output:
+			return copy(p, v), nil
+		default:
+		}
+		timer := time.NewTimer(d)
+		defer timer.Stop()
+		timeout = timer.C
+	}
+	select {
+	case <-w.done:
+		return 0, net.ErrClosed
+	case <-timeout:
+		return 0, os.ErrDeadlineExceeded
+	case v := <-w.output:
+		if len(v) > len(p) {
+			return 0, io.ErrShortBuffer
+		}
+		return copy(p, v), nil
+	}
+}
+func (w *embedded) bridge() {
+	buf := make([]byte, 2048)
+	n, peer, e := w.app.ReadFrom(buf)
+	if e != nil || string(buf[:n]) != "warmup" {
+		return
+	}
+	if _, e = w.service.Write(buf[:n]); e != nil {
+		return
+	}
+	for {
+		n, e = w.service.Read(buf)
+		if e != nil {
+			return
+		}
+		if _, e = w.app.WriteTo(buf[:n], peer); e != nil {
+			return
+		}
+	}
+}
+func startEmbedded() (*embedded, error) {
+	var cfg struct {
+		Inbounds []struct {
+			Protocol string
+			Settings struct {
+				SecretKey string
+				Peers     []struct{ PublicKey string }
+			}
+		}
+		Outbounds []struct {
+			Tag      string
+			Settings struct{ Redirect string }
+		}
+	}
+	data, e := os.ReadFile("config.json")
+	if e != nil {
+		return nil, e
+	}
+	bad := errors.New("expected local WG experiment configuration")
+	if json.Unmarshal(data, &cfg) != nil || len(cfg.Inbounds) != 2 || cfg.Inbounds[0].Protocol != "wireguard" || len(cfg.Outbounds) != 2 || cfg.Outbounds[1].Tag != "echo" {
+		return nil, bad
+	}
+	keys := cfg.Inbounds[0].Settings
+	if len(keys.Peers) != 1 {
+		return nil, bad
+	}
+	priv, e := base64.StdEncoding.DecodeString(keys.SecretKey)
+	if e != nil || len(priv) != 32 {
+		return nil, bad
+	}
+	pub, e := base64.StdEncoding.DecodeString(keys.Peers[0].PublicKey)
+	if e != nil || len(pub) != 32 {
+		return nil, bad
+	}
+	dst, e := netip.ParseAddrPort(cfg.Outbounds[1].Settings.Redirect)
+	if e != nil || !dst.Addr().IsLoopback() || dst.Port() == 0 {
+		return nil, bad
+	}
+	ip := netip.MustParseAddr("192.0.2.1")
+	stack, e := mipstack.New(mipstack.Config{LocalAddresses: []netip.Prefix{netip.PrefixFrom(ip, 32)}, MTU: 1360})
+	if e != nil {
+		return nil, e
+	}
+	if e = stack.Start(); e != nil {
+		stack.Close()
+		return nil, e
+	}
+	b := &memoryBind{Bind: conn.NewStdNetBind(), input: make(chan []byte, 128), output: make(chan []byte, 512), done: make(chan struct{})}
+	w := &embedded{memoryBind: b, wg: device.NewDevice(&labStack{Stack: stack, events: make(chan tun.Event)}, b, device.NewLogger(device.LogLevelSilent, ""), 2)}
+	ok := false
+	defer func() {
+		if !ok {
+			w.Close()
+		}
+	}()
+	if e = w.wg.IpcSet(fmt.Sprintf("private_key=%x\npublic_key=%x\nallowed_ip=10.0.0.2/32\n", priv, pub)); e != nil {
+		return nil, bad
+	}
+	if e = w.wg.Up(); e != nil {
+		return nil, e
+	}
+	w.app, e = stack.ListenUDP(context.Background(), "udp4", netip.AddrPortFrom(ip, dst.Port()))
+	if e != nil {
+		return nil, e
+	}
+	w.service, e = net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(dst))
+	if e != nil {
+		return nil, e
+	}
+	if e = w.service.SetReadBuffer(512 << 10); e != nil {
+		return nil, e
+	}
+	go w.bridge()
+	ok = true
+	return w, nil
+}

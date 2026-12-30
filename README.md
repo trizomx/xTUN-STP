@@ -2,7 +2,7 @@
 
 [Tsubasa UDP 分离实验](labs/tsubasa/README.md) · 研究分支，正式版未接入。
 
-[Alpha3 实验数据](labs/window-audit/README.md) · [下一项优先研究用户态 TCP 协议栈](docs/roadmap.md#alpha3-研究顺序)。正式版参数未变。
+[Alpha3 实验数据](labs/window-audit/README.md) · [当前优先研究 xtund 内置 WG](docs/roadmap.md)。正式版参数未变。
 
 [历史研究数据和 Tsubasa 对照](labs/history/README.md)
 
