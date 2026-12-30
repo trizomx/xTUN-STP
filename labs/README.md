@@ -10,7 +10,8 @@
 | [WG 批量接收](wg-batch/README.md) | 隔离用户态栈和收包批量 |
 | [完整 UDP 链路](full-udp/README.md) | [接收缓冲](full-udp/buffers/README.md) 和 [批量对照](full-udp/batch/README.md) |
 | [P3 单目标原型](embedded-wg/README.md) | 8 轮内外置 WG 回环对照，保留异常值 |
-| [P3 手机测试版](../deploy/p3/README.md) | 内层 IPv4 TCP 和 UDP，外层双栈。真机吞吐待测 |
+| [P3 手机测试版](../deploy/p3/README.md) | 内层 IPv4 TCP 和 UDP，外层双栈。已记录首轮公网反馈 |
+| [P3 BBR + fq](p3-bbr/README.md) | 移动网络持续吞吐约 30 Mbps，待重复对照 |
 
 ## 1.5 多路 TCP 回程
 
