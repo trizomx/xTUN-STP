@@ -103,6 +103,8 @@ class TunnelService : VpnService() {
         var repaired = 0L
         var requests = 0L
         var retried = 0L
+        var hybrid = 0L
+        var deferred = 0L
         var received = 0L
         var parity = 0L
         var reordered = 0L
@@ -118,6 +120,8 @@ class TunnelService : VpnService() {
             repaired += s.getLong("Recovered")
             requests += s.getLong("Requests")
             retried += s.getLong("Retransmitted")
+            hybrid += s.optLong("Hybrid")
+            deferred += s.optLong("Deferred")
             received += s.getLong("DataBytes")
             parity += s.getLong("ParityBytes")
             reordered += s.getLong("Reordered")
@@ -131,6 +135,7 @@ class TunnelService : VpnService() {
                 "原始丢包 ${percent(lost,total)}  →  剩余 ${percent(residual,total)}\n" +
                 "FEC 恢复 $repaired 包  ·  接收冗余 ${percent(parity,received)}\n" +
                 "$arq\n" +
+                (if (s.optBoolean("ARQ")) "混合恢复 ${hybrid} 包  ·  暂缓请求 ${deferred} 次\n" else "") +
                 "乱序 $reordered 包  ·  RTT 波动 $jitter"
         }
     }
