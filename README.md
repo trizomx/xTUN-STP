@@ -1,0 +1,7 @@
+# xTUN 测试构建归档
+
+按阶段保留原始测试包和 SHA256SUMS。Android 包为 ARM64 测试版，含调试签名。此分支不自动发布正式 Release。使用前在对应目录执行 `sha256sum -c SHA256SUMS`。
+
+- alpha1 为早期六路 TCP 回程测试，见 [历史说明](https://github.com/trizomx/xTUN-STP/blob/research/tsubasa-split/docs/v1.5.md)。
+- alpha2 使用 XHTTP 六路回程并保留 UDP，force 压缩包附带更新的卸载工具，见 [部署说明](https://github.com/trizomx/xTUN-STP/blob/research/tsubasa-split/docs/v1.5-alpha2.md)。
+- p3 为 Debian amd64 内置 WG 测试包。保留运行中的 alpha2 服务和 3x-ui WG 入站，手机沿用 alpha2。先读 [升级与回滚说明](https://github.com/trizomx/xTUN-STP/blob/research/tsubasa-split/deploy/p3/README.md)。
