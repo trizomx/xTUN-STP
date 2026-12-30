@@ -1,0 +1,9 @@
+client=58274 children=58280 58288 
+--- per-pid deltas over 6s (ticks/100 = CPU-seconds)
+58274 comm=(client-final2) cpu_s=4.66 cpu_pct=77.7%
+58280 comm=(xray) cpu_s=2.36 cpu_pct=39.3%
+58288 comm=(server-final) cpu_s=2.73 cpu_pct=45.5%
+--- PASS: TestXTunLoop (12.23s)
+    --- PASS: TestXTunLoop/IPv4 (12.23s)
+        --- PASS: TestXTunLoop/IPv4/xhttp (12.15s)
+PASS

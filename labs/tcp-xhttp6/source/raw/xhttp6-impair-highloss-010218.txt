@@ -1,0 +1,25 @@
+--- bd10
+RESULT started=1798650144658 upMbps=1.587 delay=20 flows=5 warm=698 idle=41.54 ip95=43.04 Mbps=12.25 loaded=44.42 p95=227.29 samples=91 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.92s)
+PASS
+RC=0 tag=bd10 family=4 BO=0 BD=10 AO=0 AD=0 cpuset= quota=
+--- bd20
+RESULT started=1798650158619 upMbps=0.740 delay=20 flows=5 warm=1707 idle=41.50 ip95=241.90 Mbps=6.63 loaded=80.95 p95=585.29 samples=46 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (13.92s)
+PASS
+RC=0 tag=bd20 family=4 BO=0 BD=20 AO=0 AD=0 cpuset= quota=
+--- one flow bd5
+RESULT started=1798650171030 upMbps=2.289 delay=20 flows=1 warm=547 idle=41.52 ip95=242.32 Mbps=36.64 loaded=43.57 p95=200.49 samples=109 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.47s)
+PASS
+RC=0 tag=onebd5 family=4 BO=0 BD=5 AO=0 AD=0 cpuset= quota=
+--- one flow bd10
+RESULT started=1798650184019 upMbps=0.991 delay=20 flows=1 warm=908 idle=41.93 ip95=243.36 Mbps=8.81 loaded=42.31 p95=213.06 samples=106 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.90s)
+PASS
+RC=0 tag=onebd10 family=4 BO=0 BD=10 AO=0 AD=0 cpuset= quota=
+--- A10 bd5
+RESULT started=1798650197583 upMbps=3.851 delay=20 flows=5 warm=1512 idle=41.66 ip95=243.50 Mbps=55.26 loaded=46.37 p95=160.17 samples=120 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (13.51s)
+PASS
+RC=0 tag=a10bd5 family=4 BO=0 BD=5 AO=0 AD=0 cpuset= quota=

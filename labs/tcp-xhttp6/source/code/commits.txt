@@ -1,0 +1,13 @@
+ec76921 notes: XHTTP6 impairment environment tests
+a54eb86 notes: compare XHTTP6 security with plain VLESS REALITY XHTTP
+12db014 notes: XHTTP6 outer-layer detection assessment
+7dc3197 xhttp6: selectable embedded WG backend and tunable lane window
+cbe521a notes: embedded backend integration notes
+f9eddc3 notes: embedded XHTTP6 reaches 184 Mbps, 167 with A10
+cabd442 notes: XHTTP6 with P3 embedded WG reaches 151 Mbps
+a3f5f33 notes: P3 embedded inner stack reaches 149 Mbps
+0b30891 notes: WG-only RTT layers
+3a17b1b notes: XHTTP6 layered statistics
+a5bed06 notes: raw six XHTTP control reaches 197 Mbps
+10dc7df notes: XHTTP6 optimization matrix
+9485e95 notes: XHTTP6 BBR/fq host test

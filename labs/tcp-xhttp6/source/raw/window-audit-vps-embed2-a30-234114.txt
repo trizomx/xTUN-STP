@@ -1,0 +1,18 @@
+=== A30 bbr tuned run=1
+RESULT started=1798645279806 upMbps=11.476 delay=20 flows=5 warm=556 idle=41.64 ip95=42.31 Mbps=183.93 loaded=112.57 p95=123.03 samples=72 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.32s)
+    --- PASS: TestXTunLoop/IPv6 (12.32s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.25s)
+PASS
+=== A30 bbr tuned run=2
+RESULT started=1798645292131 upMbps=11.130 delay=20 flows=5 warm=545 idle=41.57 ip95=41.97 Mbps=182.46 loaded=99.25 p95=118.42 samples=81 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.22s)
+    --- PASS: TestXTunLoop/IPv6 (12.22s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.15s)
+PASS
+=== A30 bbr tuned run=3
+RESULT started=1798645304387 upMbps=11.072 delay=20 flows=5 warm=549 idle=41.43 ip95=42.13 Mbps=184.94 loaded=110.34 p95=116.13 samples=74 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.28s)
+    --- PASS: TestXTunLoop/IPv6 (12.28s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.21s)
+PASS

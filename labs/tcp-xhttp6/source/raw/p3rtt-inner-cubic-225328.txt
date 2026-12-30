@@ -1,0 +1,6 @@
+--- cubic
+TCPROW,131.378,98455415,5.995
+--- PASS: TestXTunLoop (14.38s)
+    --- PASS: TestXTunLoop/IPv6 (14.38s)
+        --- PASS: TestXTunLoop/IPv6/udp (14.30s)
+PASS

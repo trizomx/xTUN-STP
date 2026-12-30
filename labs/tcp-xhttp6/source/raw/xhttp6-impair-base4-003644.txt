@@ -1,0 +1,4 @@
+RESULT started=1798648609979 upMbps=11.046 delay=20 flows=5 warm=559 idle=41.61 ip95=42.14 Mbps=184.67 loaded=97.13 p95=104.69 samples=83 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.58s)
+PASS
+RC=0 tag=base4 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=

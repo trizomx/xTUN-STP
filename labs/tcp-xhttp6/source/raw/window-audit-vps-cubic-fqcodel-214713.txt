@@ -1,0 +1,6 @@
+before cc=bbr qd=fq IF=enp1s0
+test cc=cubic qd=fq_codel
+1798638434440269459 5 10 128 55 78.80 5.370 41.85 45.53 55.28 97 162 412 128 15 101 1.52 0.08 2.36 0 0 0 230 167
+1798638446725285354 5 10 512 200 74.18 5.073 41.85 47.28 57.88 99 159 394 83 15 38 0.0 0.0 0.0 0 0 0 382 134
+after cc=bbr qd=fq
+qdisc fq 8003: root refcnt 3 limit 10000p flow_limit 100p buckets 1024 orphan_mask 1023 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1 weights 589824 196608 65536 quantum 3028b initial_quantum 15140b low_rate_threshold 550Kbit refill_delay 40ms timer_slack 10us horizon 10s horizon_drop 

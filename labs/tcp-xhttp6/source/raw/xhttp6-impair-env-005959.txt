@@ -1,0 +1,32 @@
+--- ipv6 no loss
+RESULT started=1798650004883 upMbps=11.910 delay=20 flows=5 warm=550 idle=41.58 ip95=42.18 Mbps=180.44 loaded=120.02 p95=127.76 samples=68 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.60s)
+PASS
+RC=0 tag=v6base family=6 BO=0 BD=0 AO=0 AD=0 cpuset= quota=
+--- A10 no loss
+RESULT started=1798650017528 upMbps=10.015 delay=20 flows=5 warm=557 idle=41.68 ip95=42.12 Mbps=167.00 loaded=92.22 p95=100.11 samples=88 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.59s)
+PASS
+RC=0 tag=a10base family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=
+--- A10 bd1
+RESULT started=1798650030129 upMbps=9.654 delay=20 flows=5 warm=551 idle=41.76 ip95=42.12 Mbps=160.57 loaded=99.20 p95=106.57 samples=86 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.60s)
+PASS
+RC=0 tag=a10bd1 family=4 BO=0 BD=1 AO=0 AD=0 cpuset= quota=
+--- A10 bd2
+RESULT started=1798650042977 upMbps=7.315 delay=20 flows=5 warm=702 idle=41.49 ip95=42.55 Mbps=123.01 loaded=57.70 p95=129.32 samples=112 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.74s)
+PASS
+RC=0 tag=a10bd2 family=4 BO=0 BD=2 AO=0 AD=0 cpuset= quota=
+--- MTU1280
+RESULT started=1798650055581 upMbps=11.950 delay=20 flows=5 warm=549 idle=41.77 ip95=42.62 Mbps=183.14 loaded=109.48 p95=115.75 samples=74 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.57s)
+PASS
+RC=0 tag=mtu1280 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=
+--- MTU1360
+RESULT started=1798650068197 upMbps=11.557 delay=20 flows=5 warm=553 idle=41.76 ip95=42.29 Mbps=181.81 loaded=117.21 p95=124.15 samples=70 lanes=XHTTP4_6
+--- PASS: TestXTunLoop (12.62s)
+PASS
+RC=0 tag=mtu1360 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=
+--- lo mtu restored
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000

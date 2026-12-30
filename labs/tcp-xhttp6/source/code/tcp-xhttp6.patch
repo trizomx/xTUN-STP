@@ -1,0 +1,78 @@
+diff --git a/cmd/xtund/embedded.go b/cmd/xtund/embedded.go
+index 6ea40cd..28125e1 100644
+--- a/cmd/xtund/embedded.go
++++ b/cmd/xtund/embedded.go
+@@ -148,7 +148,7 @@ type datagrams interface {
+ }
+ 
+ var wgSettings string
+-var embeddedSlots = make(chan struct{}, 4)
++var embeddedSlots = make(chan struct{}, 16)
+ 
+ func openBackend() (datagrams, error) {
+ 	if wgSettings == "" {
+diff --git a/cmd/xtund/main.go b/cmd/xtund/main.go
+index 3666ad0..c22cf57 100644
+--- a/cmd/xtund/main.go
++++ b/cmd/xtund/main.go
+@@ -218,6 +218,8 @@ func serve(c net.Conn) {
+ func main() {
+ 	addr := flag.String("listen", "127.0.0.1:58800", "TLS uplink address")
+ 	down := flag.String("udp", ":58800", "UDP return address")
++	pending := flag.Int("tcp-pending", 128, "XHTTP6 max unacknowledged frames per lane")
++	age := flag.Int("tcp-age", 55, "XHTTP6 stop assigning a lane after oldest unacked frame age in ms")
+ 	wg := flag.String("wg", "127.0.0.1:51820", "local WireGuard peer")
+ 	path := flag.String("identity", "/etc/xtun/identity.pem", "persistent self-signed TLS identity")
+ 	printPin := flag.Bool("print-pin", false, "initialize if missing, print certificate SHA-256 and exit")
+@@ -227,6 +229,12 @@ func main() {
+ 	config := flag.String("embedded-config", "", "UDP only: single peer WG credentials")
+ 	check := flag.Bool("check-embedded", false, "check embedded WG configuration and exit")
+ 	flag.Parse()
++	if *pending > 0 {
++		tcpPending = *pending
++	}
++	if *age > 0 {
++		tcpAgeMs = *age
++	}
+ 	if *config != "" || *check {
+ 		if err := loadEmbedded(*config); err != nil {
+ 			log.Fatal(err)
+diff --git a/cmd/xtund/tcp.go b/cmd/xtund/tcp.go
+index de43da7..1943e92 100644
+--- a/cmd/xtund/tcp.go
++++ b/cmd/xtund/tcp.go
+@@ -13,6 +13,12 @@ import (
+ 
+ var sessions sync.Map
+ 
++// xHTTP lane window; overridden by -tcp-pending and -tcp-age.
++var (
++	tcpPending = 128
++	tcpAgeMs   = 55
++)
++
+ type lane struct {
+ 	proof      []byte
+ 	slot       int
+@@ -108,7 +114,7 @@ func serveTCP(c net.Conn, key []byte) {
+ 	if link.Write(c, link.Session, id) != nil {
+ 		return
+ 	}
+-	wg, e := net.DialUDP("udp", nil, backend)
++	wg, e := openBackend()
+ 	if e != nil {
+ 		return
+ 	}
+@@ -210,10 +216,10 @@ func serveTCP(c net.Conn, key []byte) {
+ 		for i := 0; i < link.Lanes; i++ {
+ 			x := lanes[cursor]
+ 			cursor = (cursor + 1) % link.Lanes
+-			if x == nil || x == avoid || len(x.pending) >= 128 || len(x.out) >= cap(x.out)-2 {
++			if x == nil || x == avoid || len(x.pending) >= tcpPending || len(x.out) >= cap(x.out)-2 {
+ 				continue
+ 			}
+-			if len(x.pending) > 0 && now.Sub(x.pending[0].sent) > 55*time.Millisecond {
++			if len(x.pending) > 0 && now.Sub(x.pending[0].sent) > time.Duration(tcpAgeMs)*time.Millisecond {
+ 				continue
+ 			}
+ 			return x

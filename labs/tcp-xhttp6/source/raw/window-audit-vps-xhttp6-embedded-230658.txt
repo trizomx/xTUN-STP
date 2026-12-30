@@ -1,0 +1,9 @@
+=== RUN   TestXTunLoop
+=== RUN   TestXTunLoop/IPv6
+=== RUN   TestXTunLoop/IPv6/xhttp
+RESULT started=1798643227487 upMbps=9.081 delay=20 flows=5 warm=556 idle=41.50 ip95=41.88 Mbps=151.46 loaded=93.71 p95=103.26 samples=85 lanes=XHTTP6_6
+time="2026-12-30T15:07:15.578751845Z" level=error msg="[WG](test) peer(br6g…mK2c) - Failed to send data packets: use of closed network connection"
+--- PASS: TestXTunLoop (15.64s)
+    --- PASS: TestXTunLoop/IPv6 (15.64s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.23s)
+PASS

@@ -1,0 +1,44 @@
+=== embedded bbr A10 512/200 run1
+RESULT started=1798645576004 upMbps=9.980 delay=20 flows=5 warm=555 idle=41.57 ip95=42.22 Mbps=166.50 loaded=101.93 p95=110.26 samples=79 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.26s)
+PASS
+=== embedded bbr A10 512/200 run2
+RESULT started=1798645588275 upMbps=9.974 delay=20 flows=5 warm=556 idle=41.47 ip95=42.05 Mbps=163.30 loaded=94.19 p95=126.40 samples=83 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.28s)
+PASS
+=== embedded bbr A10 512/200 run3
+RESULT started=1798645600587 upMbps=10.005 delay=20 flows=5 warm=556 idle=41.71 ip95=44.12 Mbps=166.91 loaded=93.01 p95=100.00 samples=87 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.31s)
+PASS
+=== embedded bbr A20 512/200 run1
+RESULT started=1798645612906 upMbps=11.084 delay=20 flows=5 warm=548 idle=41.59 ip95=41.99 Mbps=184.61 loaded=109.33 p95=115.99 samples=75 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.31s)
+PASS
+=== embedded bbr A20 512/200 run2
+RESULT started=1798645625239 upMbps=10.943 delay=20 flows=5 warm=558 idle=41.58 ip95=41.94 Mbps=182.43 loaded=99.95 p95=104.02 samples=82 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.20s)
+PASS
+=== embedded bbr A20 512/200 run3
+RESULT started=1798645640784 upMbps=11.040 delay=20 flows=5 warm=550 idle=41.50 ip95=41.83 Mbps=184.42 loaded=94.58 p95=98.11 samples=86 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (15.57s)
+PASS
+=== embedded bbr A20 default run1
+RESULT started=1798645653045 upMbps=9.092 delay=20 flows=5 warm=546 idle=41.44 ip95=41.79 Mbps=151.62 loaded=95.09 p95=109.69 samples=84 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.24s)
+PASS
+=== embedded bbr A20 default run2
+RESULT started=1798645665327 upMbps=9.121 delay=20 flows=5 warm=556 idle=41.61 ip95=42.22 Mbps=152.17 loaded=91.70 p95=100.59 samples=88 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.28s)
+PASS
+=== embedded bbr A20 default run3
+RESULT started=1798645677624 upMbps=9.155 delay=20 flows=5 warm=548 idle=41.51 ip95=41.85 Mbps=152.09 loaded=95.81 p95=111.83 samples=83 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.24s)
+PASS
+=== external xray-wg A20 512/200 run1
+RESULT started=1798645689918 upMbps=5.644 delay=20 flows=5 warm=549 idle=41.76 ip95=42.68 Mbps=83.07 loaded=44.37 p95=52.40 samples=158 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.25s)
+PASS
+=== external xray-wg A20 512/200 run2
+RESULT started=1798645702156 upMbps=5.718 delay=20 flows=5 warm=548 idle=41.66 ip95=42.04 Mbps=84.07 loaded=44.39 p95=54.52 samples=158 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.23s)
+PASS

@@ -1,0 +1,10 @@
+--- bbr
+TCPROW,148.911,111682500,6.000
+--- PASS: TestXTunLoop (16.51s)
+    --- PASS: TestXTunLoop/IPv6 (16.51s)
+        --- PASS: TestXTunLoop/IPv6/udp (16.38s)
+PASS
+--- cubic
+--- FAIL: TestXTunLoop (0.01s)
+    --- FAIL: TestXTunLoop/IPv6 (0.01s)
+FAIL

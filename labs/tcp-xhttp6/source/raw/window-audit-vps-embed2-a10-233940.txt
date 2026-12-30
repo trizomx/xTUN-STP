@@ -1,0 +1,36 @@
+=== A10 bbr default run=1
+RESULT started=1798645185882 upMbps=7.783 delay=20 flows=5 warm=555 idle=41.52 ip95=41.95 Mbps=129.76 loaded=106.84 p95=133.18 samples=74 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.33s)
+    --- PASS: TestXTunLoop/IPv6 (12.33s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.25s)
+PASS
+=== A10 bbr default run=2
+RESULT started=1798645201560 upMbps=8.014 delay=20 flows=5 warm=550 idle=41.70 ip95=42.04 Mbps=134.02 loaded=97.18 p95=121.14 samples=82 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (15.66s)
+    --- PASS: TestXTunLoop/IPv6 (15.66s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.26s)
+PASS
+=== A10 bbr default run=3
+RESULT started=1798645213898 upMbps=7.692 delay=20 flows=5 warm=549 idle=41.76 ip95=42.12 Mbps=128.38 loaded=91.38 p95=117.53 samples=85 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.23s)
+    --- PASS: TestXTunLoop/IPv6 (12.23s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.16s)
+PASS
+=== A10 bbr tuned run=1
+RESULT started=1798645229490 upMbps=10.006 delay=20 flows=5 warm=554 idle=41.62 ip95=41.90 Mbps=166.90 loaded=93.33 p95=100.55 samples=86 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (15.60s)
+    --- PASS: TestXTunLoop/IPv6 (15.60s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.20s)
+PASS
+=== A10 bbr tuned run=2
+RESULT started=1798645241800 upMbps=10.030 delay=20 flows=5 warm=547 idle=41.67 ip95=42.07 Mbps=167.33 loaded=93.33 p95=99.81 samples=86 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.23s)
+    --- PASS: TestXTunLoop/IPv6 (12.23s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.16s)
+PASS
+=== A10 bbr tuned run=3
+RESULT started=1798645254034 upMbps=10.015 delay=20 flows=5 warm=551 idle=41.57 ip95=42.43 Mbps=167.08 loaded=92.82 p95=99.54 samples=87 lanes=XHTTP6_6
+--- PASS: TestXTunLoop (12.29s)
+    --- PASS: TestXTunLoop/IPv6 (12.29s)
+        --- PASS: TestXTunLoop/IPv6/xhttp (12.22s)
+PASS

@@ -1,0 +1,368 @@
+package adapter
+
+import (
+	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	C "github.com/metacubex/mihomo/constant"
+	"io"
+	"net"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"os/exec"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// Optional local integration. Both daemons use temporary keys and loopback only.
+func TestXTunLoop(t *testing.T) {
+	xr, relay := os.Getenv("XTUN_TEST_XRAY"), os.Getenv("XTUN_TEST_RELAY")
+	if xr == "" || relay == "" {
+		t.Skip("set XTUN_TEST_XRAY and XTUN_TEST_RELAY")
+	}
+	for _, family := range []string{"4", "6"} {
+		t.Run("IPv"+family, func(t *testing.T) { testReturnFamily(t, xr, relay, family) })
+	}
+}
+func testReturnFamily(t *testing.T, xr, relay, family string) {
+	host := "::1"
+	if family == "4" {
+		host = "127.0.0.3"
+	}
+	dir := t.TempDir()
+	start := func(exe string, args ...string) {
+		cmd := exec.Command(exe, args...)
+		cmd.Dir = dir
+		if e := cmd.Start(); e != nil {
+			t.Fatal(e)
+		}
+		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	}
+	free := func() int {
+		l, e := net.Listen("tcp4", "127.0.0.1:0")
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer l.Close()
+		return l.Addr().(*net.TCPAddr).Port
+	}
+	port, xh := free(), free()
+	for xh == port {
+		xh = free()
+	}
+	u, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wg := u.LocalAddr().(*net.UDPAddr).Port
+	u.Close()
+	client, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	server, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	enc := base64.StdEncoding.EncodeToString
+	const uuid = "00000000-0000-4000-8000-000000000001"
+	l, e := net.Listen("tcp4", "0.0.0.0:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer l.Close()
+	// A local TLS target for REALITY. The fixed SNI never needs public DNS.
+	target := httptest.NewUnstartedServer(nil)
+	target.EnableHTTP2 = true
+	target.TLS = &tls.Config{MinVersion: tls.VersionTLS13}
+	target.StartTLS()
+	defer target.Close()
+	realityKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := base64.RawURLEncoding.EncodeToString
+	conf := fmt.Sprintf(`{"inbounds":[
+ {"listen":"127.0.0.1","port":%d,"protocol":"wireguard","settings":{"secretKey":"%s","peers":[{"publicKey":"%s","allowedIPs":["10.0.0.2/32"]}]}},
+ {"listen":"127.0.0.1","port":%d,"protocol":"vless","settings":{"clients":[{"id":"%s"}],"decryption":"none"},"streamSettings":{"network":"xhttp","security":"reality","realitySettings":{"dest":"%s","serverNames":["%s"],"privateKey":"%s","shortIds":["12345678"]},"xhttpSettings":{"path":"/download"}}}
+ ],"outbounds":[{"protocol":"freedom","tag":"local"},{"protocol":"freedom","tag":"echo","settings":{"redirect":"127.0.0.1:%d"}}],"routing":{"rules":[{"type":"field","ip":["192.0.2.1/32"],"outboundTag":"echo"}]}}`, wg, enc(server.Bytes()), enc(client.PublicKey().Bytes()), xh, uuid, target.Listener.Addr().String(), returnSNI, raw(realityKey.Bytes()), l.Addr().(*net.TCPAddr).Port)
+	if e := os.WriteFile(dir+"/config.json", []byte(conf), 0600); e != nil {
+		t.Fatal(e)
+	}
+	start(xr, "run", "-c", "config.json")
+	pem := dir + "/id.pem"
+	pin, e := exec.Command(relay, "-identity", pem, "-print-pin").Output()
+	if e != nil {
+		t.Fatal(e)
+	}
+	down := net.JoinHostPort(host, fmt.Sprint(port))
+	args := []string{"-identity", pem, "-listen", fmt.Sprintf("127.0.0.1:%d", port), "-udp", down, "-wg", fmt.Sprintf("127.0.0.1:%d", wg)}
+	if os.Getenv("XTUN_EMBEDDED") != "" {
+		cfg, _ := json.Marshal(map[string]string{"SecretKey": enc(server.Bytes()), "PublicKey": enc(client.PublicKey().Bytes())})
+		if e := os.WriteFile(dir+"/embedded.json", cfg, 0600); e != nil {
+			t.Fatal(e)
+		}
+		args = append(args, "-embedded-config", dir+"/embedded.json")
+	}
+	if v := os.Getenv("TCP_PENDING"); v != "" {
+		args = append(args, "-tcp-pending", v)
+	}
+	if v := os.Getenv("TCP_AGE"); v != "" {
+		args = append(args, "-tcp-age", v)
+	}
+	backPort := xh
+	start(relay, args...)
+	for _, address := range []string{fmt.Sprintf("127.0.0.1:%d", xh), fmt.Sprintf("127.0.0.1:%d", port), fmt.Sprintf("127.0.0.2:%d", port)} {
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			c, err := net.DialTimeout("tcp", address, 200*time.Millisecond)
+			if err == nil {
+				c.Close()
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("local test listener did not start", err)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	go func() {
+		for {
+			c, e := l.Accept()
+			if e != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				var b [1]byte
+				if _, e := io.ReadFull(c, b[:]); e != nil {
+					return
+				}
+				if b[0] == 1 {
+					block := make([]byte, 32768)
+					for {
+						if _, e := c.Write(block); e != nil {
+							return
+						}
+					}
+				}
+				io.Copy(c, c)
+			}(c)
+		}
+	}()
+	upLimit, _ := strconv.Atoi(os.Getenv("AUDIT_UP"))
+	delay, _ := strconv.Atoi(os.Getenv("DELAY"))
+	aDelay := delay
+	if v := os.Getenv("A_DELAY"); v != "" {
+		aDelay, _ = strconv.Atoi(v)
+	}
+	a := benchBridge(t, "127.0.0.1:0", fmt.Sprintf("127.0.0.1:%d", xh), aDelay, aDelay, &shaper{mbps: upLimit}, nil)
+	defer a.Close()
+	xh = a.Addr().(*net.TCPAddr).Port
+	back := fmt.Sprintf("127.0.0.1:%d", backPort)
+	reverse := delay
+	if bup, _ := strconv.Atoi(os.Getenv("B_UP_MS")); bup > 0 {
+		reverse = bup
+	} else if delay > 0 {
+		reverse = 150
+	}
+	bridge := benchBridge(t, down, back, reverse, delay, nil, &shaper{mbps: 200})
+	defer bridge.Close()
+	if f := os.Getenv("PORT_FILE"); f != "" {
+		if e := os.WriteFile(f, []byte(fmt.Sprintf("%s %d %d\n", host, xh, port)), 0600); e != nil {
+			t.Fatal(e)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	for _, mode := range []string{"xhttp"} {
+		t.Run(mode, func(t *testing.T) {
+			node := map[string]any{"type": "vless", "name": "test", "server": "127.0.0.1", "port": xh, "uuid": uuid, "network": "xhttp", "xhttp-opts": map[string]any{"path": "/download", "mode": "auto"}, "xtun-opts": map[string]any{"upload-server": "127.0.0.1", "relay-port": port, "cert-sha256": strings.TrimSpace(string(pin)), "transport": mode, "fallback": false}}
+			node["tls"] = true
+			node["servername"] = returnSNI
+			node["client-fingerprint"] = "firefox"
+			node["reality-opts"] = map[string]any{"public-key": raw(realityKey.PublicKey().Bytes()), "short-id": "12345678"}
+			peer := map[string]any{"type": "wireguard", "name": "wg", "ip": "10.0.0.2", "server": host, "port": wg, "private-key": enc(client.Bytes()), "public-key": enc(server.PublicKey().Bytes()), "allowed-ips": []any{"0.0.0.0/0", "::/0"}}
+			base, e := ParseProxy(node)
+			if e != nil {
+				t.Fatal(e)
+			}
+			proxy, e := NewXTunProxy(base, node, peer)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer proxy.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			defer cancel()
+			s := proxy.Adapter().(*splitProxy)
+			beg := time.Now()
+			if e = s.Warm(ctx); e != nil {
+				t.Fatal(e)
+			}
+			if mode != "udp" {
+				want := "XHTTP" + family + "_6"
+				until := time.Now().Add(5 * time.Second)
+				for s.bind.status() != want && time.Now().Before(until) {
+					time.Sleep(50 * time.Millisecond)
+				}
+				if s.bind.status() != want {
+					t.Fatal(s.bind.status())
+				}
+			}
+
+			warm := time.Since(beg).Milliseconds()
+			dial := func(kind byte) net.Conn {
+				c, e := proxy.DialContext(ctx, &C.Metadata{NetWork: C.TCP, DstIP: netip.MustParseAddr("192.0.2.1"), DstPort: uint16(l.Addr().(*net.TCPAddr).Port)})
+				if e != nil {
+					t.Fatal(e)
+				}
+				c.SetDeadline(time.Now().Add(60 * time.Second))
+				if _, e = c.Write([]byte{kind}); e != nil {
+					t.Fatal(e)
+				}
+				return c
+			}
+			probe := dial(0)
+			defer probe.Close()
+			measure := func(d time.Duration) (float64, float64, int) {
+				var samples []float64
+				until := time.Now().Add(d)
+				for time.Now().Before(until) {
+					b := make([]byte, 64)
+					b[0] = 5
+					start := time.Now()
+					if _, e := probe.Write(b); e != nil {
+						t.Fatal(e)
+					}
+					if _, e := io.ReadFull(probe, b); e != nil || b[0] != 5 {
+						t.Fatal(e)
+					}
+					samples = append(samples, float64(time.Since(start))/1e6)
+					if pause := 50*time.Millisecond - time.Since(start); pause > 0 {
+						time.Sleep(pause)
+					}
+				}
+				sort.Float64s(samples)
+				return samples[len(samples)/2], samples[(len(samples)*95-1)/100], len(samples)
+			}
+			measure(300 * time.Millisecond)
+			idle, p95, _ := measure(1500 * time.Millisecond)
+			var bytes atomic.Int64
+			n, _ := strconv.Atoi(os.Getenv("FLOWS"))
+			for i := 0; i < n; i++ {
+				c := dial(1)
+				defer c.Close()
+				go func(c net.Conn) {
+					buf := make([]byte, 65536)
+					for {
+						k, e := c.Read(buf)
+						bytes.Add(int64(k))
+						if e != nil {
+							return
+						}
+					}
+				}(c)
+			}
+			time.Sleep(1500 * time.Millisecond)
+			mark := bytes.Load()
+			start := time.Now()
+			before := atomic.LoadInt64(&uploaded)
+			med, tail, count := measure(8 * time.Second)
+			rate := float64(bytes.Load()-mark) * 8 / time.Since(start).Seconds() / 1e6
+			fmt.Printf("RESULT started=%d upMbps=%.3f delay=%d flows=%d warm=%d idle=%.2f ip95=%.2f Mbps=%.2f loaded=%.2f p95=%.2f samples=%d lanes=%s\n", start.UnixMilli(), float64(atomic.LoadInt64(&uploaded)-before)*8/time.Since(start).Seconds()/1e6, delay, n, warm, idle, p95, rate, med, tail, count, s.bind.status())
+			if s.bind.status() != "XHTTP"+family+"_6" || rate == 0 {
+				t.Fatal("lane failure")
+			}
+		})
+	}
+}
+func benchBridge(t *testing.T, listen, dest string, up, down int, u, d *shaper) net.Listener {
+	l, e := net.Listen("tcp", listen)
+	if e != nil {
+		t.Fatal(e)
+	}
+	go func() {
+		for {
+			c, e := l.Accept()
+			if e != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				s, e := net.Dial("tcp", dest)
+				if e != nil {
+					return
+				}
+				defer s.Close()
+				go func() { pipeDelay(s, c, up, u); s.Close() }()
+				pipeDelay(c, s, down, d)
+			}(c)
+		}
+	}()
+	return l
+}
+func pipeDelay(dst, src net.Conn, ms int, lim *shaper) {
+	if ms == 0 {
+		io.Copy(dst, src)
+		return
+	}
+	type block struct {
+		due time.Time
+		b   []byte
+	}
+	q := make(chan block, 1024)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		defer close(q)
+		buf := make([]byte, 65536)
+		for {
+			n, e := src.Read(buf)
+			if e != nil {
+				return
+			}
+			v := block{lim.reserve(n).Add(time.Duration(ms) * time.Millisecond), append([]byte(nil), buf[:n]...)}
+			select {
+			case q <- v:
+			case <-done:
+				return
+			}
+		}
+	}()
+	for v := range q {
+		time.Sleep(time.Until(v.due))
+		if _, e := dst.Write(v.b); e != nil {
+			return
+		}
+	}
+}
+
+var uploaded int64
+
+type shaper struct {
+	sync.Mutex
+	next time.Time
+	mbps int
+}
+
+func (s *shaper) reserve(n int) time.Time {
+	if s == nil {
+		return time.Now()
+	}
+	if s.mbps != 200 {
+		atomic.AddInt64(&uploaded, int64(n))
+	}
+	if s.mbps == 0 {
+		return time.Now()
+	}
+	s.Lock()
+	defer s.Unlock()
+	if now := time.Now(); now.After(s.next) {
+		s.next = now
+	}
+	s.next = s.next.Add(time.Duration(n * 8000 / s.mbps))
+	return s.next
+}
