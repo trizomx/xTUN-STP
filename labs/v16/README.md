@@ -34,3 +34,9 @@
 复现需准备固定 Mihomo 源码和 Xray，先用 scripts/core.sh 相同的步骤复制当前 core 与 internal/link 并运行 scripts/overlay.py。设置 CORE 为准备好的内核绝对路径，REAL_XRAY 为 Xray 程序绝对路径，执行 `bash labs/v16/download.sh` 和 `bash labs/embedded-wg/phone-smoke.sh`。Android 用 `bash scripts/android.sh`，服务端用 `bash deploy/v16/build.sh`。
 
 构建验证通过 13 项 Go 测试、link 和 xtund 竞态检测、Mihomo adapter 与 xtuninspect 测试、IPv4 和 IPv6 回环及服务端模拟升级与回滚。Android ARM64 Debug APK 与 1.5 alpha2 的签名证书一致，已核对内嵌可执行文件和离线地理库。Android 单元测试任务无测试源，未验证真机、实际 systemd 重启、切网恢复或公网持续吞吐。
+
+## 后续手机反馈
+
+[手机观测](mobile.csv)来自一次用户反馈和状态页截图。测速约从 30 Mbps 缓慢升至 40 Mbps，本次未观察到之前的冲高回落。持续时间未知，不能推断长期稳态或单项优化收益。RTT 是截图瞬时值，恢复与请求为连接累计数，混合恢复已计入 FEC。截图与测速区间未经时间对齐，无法仅凭这些数值定位丢包位置。
+
+[1.6.0 测试构建及校验值](https://github.com/trizomx/xTUN-STP/tree/research/test-builds/v1.6.0)

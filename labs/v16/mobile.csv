@@ -1,0 +1,2 @@
+version,core,route,mode,throughput_start_mbps_approx,throughput_end_mbps_approx,rtt_snapshot_ms,jitter_ms,loss_pct,residual_pct,fec_target,fec_recovered,parity_rx_pct,arq_recovered,arq_requests,hybrid_recovered,deferred_requests,reordered
+1.6.0,1.19.35,A+B IPv6 UDP,rule,30,40,380,11,20.29,12.71,8+2,192,26.43,5922,30174,121,201,118
