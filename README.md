@@ -1,5 +1,7 @@
 # xTUN
 
+[P3 内置 WG 手机测试包说明](deploy/p3/README.md) · 仅升级 C 的 UDP 后端。 · [历次测试构建](https://github.com/trizomx/xTUN-STP/tree/research/test-builds) · [实验索引](labs/README.md)
+
 [Tsubasa UDP 分离实验](labs/tsubasa/README.md) · 研究分支，正式版未接入。
 
 [Alpha3 实验数据](labs/window-audit/README.md) · [当前优先研究 xtund 内置 WG](docs/roadmap.md)。正式版参数未变。

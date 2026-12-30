@@ -2,6 +2,16 @@
 
 [历史实验索引](history/README.md) · [窗口和缓冲](window-audit/README.md) · [Tsubasa 独立分支](https://github.com/trizomx/xTUN-STP/tree/research/tsubasa-split/labs/tsubasa)
 
+## UDP 研究进度
+
+| 阶段 | 数据与范围 |
+|---|---|
+| [Tsubasa](tsubasa/README.md) | [高丢包数据](tsubasa/high-loss.csv)，覆盖 3%、5%、10%、15% |
+| [WG 批量接收](wg-batch/README.md) | 隔离用户态栈和收包批量 |
+| [完整 UDP 链路](full-udp/README.md) | [接收缓冲](full-udp/buffers/README.md) 和 [批量对照](full-udp/batch/README.md) |
+| [P3 单目标原型](embedded-wg/README.md) | 8 轮内外置 WG 回环对照，保留异常值 |
+| [P3 手机测试版](../deploy/p3/README.md) | 内层 IPv4 TCP 和 UDP，外层双栈。真机吞吐待测 |
+
 ## 1.5 多路 TCP 回程
 
 **当前基线为六路共享回程连接池。** 先用 fair6 做独立帧对照，再用 tcp-inner 验证真实内层 TCP。正式发布版 1.4 仍用 UDP 回程。这里的程序只用于本地研究，不能当作服务器安装包或手机订阅。
