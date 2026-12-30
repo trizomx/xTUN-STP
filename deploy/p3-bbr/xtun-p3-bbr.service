@@ -1,0 +1,12 @@
+[Unit]
+Description=xTUN P3 host BBR and fq
+After=network-online.target systemd-sysctl.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /var/lib/xtun-p3-bbr/host.sh apply
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

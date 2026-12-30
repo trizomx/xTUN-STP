@@ -1,5 +1,7 @@
 # xTUN P3 内置 WG 手机测试版
 
+当前源码构建已启用内层 BBR。原始归档包使用默认 CUBIC。已安装 P3 时直接使用 [BBR + fq 升级](../p3-bbr/README.md)，无需先回滚。
+
 **升级前请保留正在运行的原版 xtund，无需卸载。** 如果已经安装过 P3，先在原 P3 目录执行 `sh rollback.sh`，确认原版服务恢复后再安装。
 
 只在 C 的 Debian 11/12 amd64 上升级，要求原版 1.5 alpha2 默认 systemd 服务正常，已安装 Python 3。保留 3x-ui 的 XHTTP 和 WG 入站，A、B、D 无需改动。升级和回滚会短暂断开现有连接。请保留解压目录。
