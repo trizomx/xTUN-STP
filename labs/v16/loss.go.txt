@@ -1,0 +1,125 @@
+package link
+
+import (
+	"fmt"
+	"math/rand"
+	"os"
+	"testing"
+	"time"
+)
+
+var simulated time.Time
+
+func TestLoss16(t *testing.T) {
+	for _, burst := range []bool{false, true} {
+		for _, loss := range []int{0, 5, 10, 15} {
+			if burst && loss == 0 {
+				continue
+			}
+			for seed := int64(1); seed <= 3; seed++ {
+				rng := rand.New(rand.NewSource(seed))
+				repair := rand.New(rand.NewSource(seed + 99))
+				var bad bool
+				drop := func(p []byte) bool {
+					if len(p) < 32 || p[15] != 0 {
+						return repair.Intn(100) < loss
+					}
+					if !burst {
+						return rng.Intn(100) < loss
+					}
+					if bad {
+						bad = rng.Float64() >= .25
+					} else {
+						bad = rng.Float64() < float64(loss)/float64(100-loss)*.25
+					}
+					return bad
+				}
+				const duration = 6000
+				const total = duration * 5
+				key := make([]byte, 32)
+				clock := time.Unix(100, 0)
+				rx := NewARQReceiver(key, 5)
+				// ORDER
+				events := make(map[int][][]byte)
+				nack := make(map[int][]byte)
+				samples := make(map[int]Sample)
+				ms := 0
+				wire, got, fast, requests, rec, ret, lost := 0, 0, 0, uint64(0), uint64(0), uint64(0), uint64(0)
+				seen := make([]bool, total)
+				receive := func(pkts [][]byte) {
+					for _, p := range pkts {
+						n := int(be.Uint32(p[4:]))
+						if n >= total || seen[n] || len(p) != 1200 {
+							t.Fatal(n)
+						}
+						seen[n] = true
+						got++
+						if ms-n/5 < 100 {
+							fast++
+						}
+					}
+				}
+				cache := NewCache(key, func(p []byte) error {
+					wire += len(p)
+					if len(p) == 12+tag || !drop(p) {
+						events[ms+20] = append(events[ms+20], p)
+					}
+					return nil
+				})
+				o, _ := ParseOptions(nil)
+				enc := NewEncoder(o, key, cache.Send)
+				pkt := make([]byte, 1200)
+				pkt[0] = 4
+				for ms = 0; ms <= duration+2000; ms++ {
+					simulated = clock.Add(time.Duration(ms) * time.Millisecond)
+					if ids := nack[ms]; len(ids) > 0 {
+						if err := cache.Resend(ids, simulated); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if s, ok := samples[ms]; ok {
+						if err := enc.Adapt(s); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if ms < duration {
+						for i := 0; i < 5; i++ {
+							be.PutUint32(pkt[4:], uint32(ms*5+i))
+							if err := enc.Push(pkt, simulated); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					if ms == duration {
+						enc.Flush()
+						cache.Tail()
+					}
+					for _, p := range events[ms] {
+						if len(p) == 12+tag {
+							rx.Tail(p, simulated)
+						} else {
+							receive(rx.Accept(p, simulated))
+						}
+					}
+					delete(events, ms)
+					// DRAIN
+					if ms%6 == 0 {
+						ids, _ := rx.Requests(simulated, 40)
+						if len(ids) > 0 {
+							nack[ms+20] = ids
+						}
+					}
+					if ms > 0 && ms%2000 == 0 {
+						s := rx.Report(simulated)
+						samples[ms+20] = s
+						requests += s.Requests
+						rec += s.Recovered
+						ret += s.Retransmitted
+						lost += s.Lost
+					}
+				}
+				fmt.Printf("ROW,%s,%t,%d,%d,%d,%d,%d,%d,%d,%d,%.4f\n", os.Getenv("VARIANT"), burst, loss, seed, lost, total-got, fast, requests, rec, ret, float64(wire)/float64(total*1200))
+			}
+		}
+	}
+}

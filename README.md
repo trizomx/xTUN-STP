@@ -1,5 +1,7 @@
 # xTUN
 
+[1.6.0 更新和回滚](deploy/v16/README.md) · [纠错对照数据](labs/v16/README.md)
+
 [P3 BBR + fq 升级](deploy/p3-bbr/README.md) · 需要已运行的 P3。 · [手机实测](labs/p3-bbr/README.md)
 
 [P3 内置 WG 手机测试包说明](deploy/p3/README.md) · 仅升级 C 的 UDP 后端。 · [历次测试构建](https://github.com/trizomx/xTUN-STP/tree/research/test-builds) · [实验索引](labs/README.md)

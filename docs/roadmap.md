@@ -2,6 +2,8 @@
 
 ## 当前优先级 · UDP
 
+1.6 保留内层 BBR，新增自适应校验比例、按缺口补发、短时重排与 WG 批量接收。[实验数据](../labs/v16/README.md) · [部署说明](../deploy/v16/README.md)。待移动端实测，外层独立拥塞控制暂缓。
+
 内层 TCP 已从默认 CUBIC 切至 BBR。双栈回环核实连接实际算法，Linux fq 需在 C 上核验。参见 [独立升级包](../deploy/p3-bbr/README.md)。
 
 [P3 手机测试版](../deploy/p3/README.md) 已支持单 peer 的公网 IPv4 TCP/UDP 转发。双栈外层回环和会话关闭测试通过，[手机首轮反馈](../labs/p3-bbr/README.md)已归档，待验证切网与重复测速。
