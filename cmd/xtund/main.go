@@ -13,6 +13,7 @@ import (
 	"github.com/trizomx/xtun/internal/link"
 	"log"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -251,7 +252,17 @@ func main() {
 
 	config := flag.String("embedded-config", "", "UDP and XHTTP: single peer WG credentials")
 	check := flag.Bool("check-embedded", false, "check embedded WG configuration and exit")
+	initSS := flag.Bool("ss-init", false, "generate SS port and password on stdout and exit")
+	ssPath := flag.String("ss-config", os.Getenv("XTUN_SS_CONFIG"), "SS inbound credential file")
 	flag.Parse()
+	if *initSS {
+		v, e := newSSConfig()
+		if e != nil {
+			log.Fatal(e)
+		}
+		fmt.Println(v)
+		return
+	}
 	if *pending < 1 || *pending > 512 || *age < 1 || *age > 1000 {
 		log.Fatal("tcp-pending must be 1..512 and tcp-age 1..1000 ms")
 	}
@@ -311,7 +322,8 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	l, e := tls.Listen("tcp", *addr, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}})
+	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}}
+	l, e := tls.Listen("tcp", *addr, cfg)
 	if e != nil {
 		log.Fatal(e)
 	}
@@ -324,6 +336,15 @@ func main() {
 	go acceptLanes(r, *max*link.Lanes)
 	go probes()
 	slots := make(chan struct{}, *max)
+	if *ssPath != "" {
+		target, err := netip.ParseAddrPort(*addr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err = startSS(*ssPath, target, cfg, slots); err != nil {
+			log.Fatal(err)
+		}
+	}
 	for {
 		c, e := l.Accept()
 		if e != nil {
