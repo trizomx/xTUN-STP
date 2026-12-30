@@ -1,5 +1,7 @@
 # xTUN 分离传输研究
 
+[六路 XHTTP TCP 预研与验收计划](tcp-xhttp6/README.md)
+
 [历史实验索引](history/README.md) · [窗口和缓冲](window-audit/README.md) · [Tsubasa 独立分支](https://github.com/trizomx/xTUN-STP/tree/research/tsubasa-split/labs/tsubasa)
 
 ## UDP 研究进度

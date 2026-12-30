@@ -1,0 +1,42 @@
+﻿source,label,lanes,flows,up_Mbps,down_Mbps,idle_ms,loaded_ms,loaded_p95_ms,samples,started
+window-audit-vps-final-234610.txt,embedded bbr A10 512/200 run1,XHTTP6_6,5,9.980,166.50,41.57,101.93,110.26,79,1798645576004
+window-audit-vps-final-234610.txt,embedded bbr A10 512/200 run2,XHTTP6_6,5,9.974,163.30,41.47,94.19,126.40,83,1798645588275
+window-audit-vps-final-234610.txt,embedded bbr A10 512/200 run3,XHTTP6_6,5,10.005,166.91,41.71,93.01,100.00,87,1798645600587
+window-audit-vps-final-234610.txt,embedded bbr A20 512/200 run1,XHTTP6_6,5,11.084,184.61,41.59,109.33,115.99,75,1798645612906
+window-audit-vps-final-234610.txt,embedded bbr A20 512/200 run2,XHTTP6_6,5,10.943,182.43,41.58,99.95,104.02,82,1798645625239
+window-audit-vps-final-234610.txt,embedded bbr A20 512/200 run3,XHTTP6_6,5,11.040,184.42,41.50,94.58,98.11,86,1798645640784
+window-audit-vps-final-234610.txt,embedded bbr A20 default run1,XHTTP6_6,5,9.092,151.62,41.44,95.09,109.69,84,1798645653045
+window-audit-vps-final-234610.txt,embedded bbr A20 default run2,XHTTP6_6,5,9.121,152.17,41.61,91.70,100.59,88,1798645665327
+window-audit-vps-final-234610.txt,embedded bbr A20 default run3,XHTTP6_6,5,9.155,152.09,41.51,95.81,111.83,83,1798645677624
+window-audit-vps-final-234610.txt,external xray-wg A20 512/200 run1,XHTTP6_6,5,5.644,83.07,41.76,44.37,52.40,158,1798645689918
+window-audit-vps-final-234610.txt,external xray-wg A20 512/200 run2,XHTTP6_6,5,5.718,84.07,41.66,44.39,54.52,158,1798645702156
+xhttp6-impair-base4-003644.txt,RC=0 tag=base4 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,11.046,184.67,41.61,97.13,104.69,83,1798648609979
+xhttp6-impair-cpu-004103.txt,RC=0 tag=cpu100 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=100%,XHTTP4_6,5,6.999,118.44,41.51,175.85,214.09,50,1798648868894
+xhttp6-impair-cpu-004103.txt,RC=0 tag=cpu75 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=75%,XHTTP4_6,5,4.617,77.52,41.42,125.77,201.45,56,1798648881629
+xhttp6-impair-cpu-004103.txt,RC=0 tag=cpu50 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=50%,XHTTP4_6,5,2.204,34.71,41.74,99.62,105.52,81,1798648894364
+xhttp6-impair-cpu-004103.txt,RC=0 tag=cpu25 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=25%,XHTTP4_6,5,0.889,12.63,41.49,100.01,121.46,78,1798648907150
+xhttp6-impair-env-005959.txt,RC=0 tag=v6base family=6 BO=0 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP6_6,5,11.910,180.44,41.58,120.02,127.76,68,1798650004883
+xhttp6-impair-env-005959.txt,RC=0 tag=a10base family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,10.015,167.00,41.68,92.22,100.11,88,1798650017528
+xhttp6-impair-env-005959.txt,RC=0 tag=a10bd1 family=4 BO=0 BD=1 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,9.654,160.57,41.76,99.20,106.57,86,1798650030129
+xhttp6-impair-env-005959.txt,RC=0 tag=a10bd2 family=4 BO=0 BD=2 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,7.315,123.01,41.49,57.70,129.32,112,1798650042977
+xhttp6-impair-env-005959.txt,RC=0 tag=mtu1280 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,11.950,183.14,41.77,109.48,115.75,74,1798650055581
+xhttp6-impair-env-005959.txt,RC=0 tag=mtu1360 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,11.557,181.81,41.76,117.21,124.15,70,1798650068197
+xhttp6-impair-highloss-010218.txt,RC=0 tag=bd10 family=4 BO=0 BD=10 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,1.587,12.25,41.54,44.42,227.29,91,1798650144658
+xhttp6-impair-highloss-010218.txt,RC=0 tag=bd20 family=4 BO=0 BD=20 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,0.740,6.63,41.50,80.95,585.29,46,1798650158619
+xhttp6-impair-highloss-010218.txt,RC=0 tag=onebd5 family=4 BO=0 BD=5 AO=0 AD=0 cpuset= quota=,XHTTP4_6,1,2.289,36.64,41.52,43.57,200.49,109,1798650171030
+xhttp6-impair-highloss-010218.txt,RC=0 tag=onebd10 family=4 BO=0 BD=10 AO=0 AD=0 cpuset= quota=,XHTTP4_6,1,0.991,8.81,41.93,42.31,213.06,106,1798650184019
+xhttp6-impair-highloss-010218.txt,RC=0 tag=a10bd5 family=4 BO=0 BD=5 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,3.851,55.26,41.66,46.37,160.17,120,1798650197583
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=bd05 family=4 BO=0 BD=0.5 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,10.847,179.10,41.70,108.37,132.88,75,1798648684565
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=bd1 family=4 BO=0 BD=1 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,9.887,161.58,41.62,91.46,123.28,95,1798648700532
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=bd2 family=4 BO=0 BD=2 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,6.743,120.37,41.82,49.71,116.49,127,1798648714290
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=bd5 family=4 BO=0 BD=5 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,4.058,54.97,41.73,47.33,177.23,110,1798648726992
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=bu1 family=4 BO=1 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,11.518,180.59,41.75,112.01,148.45,68,1798648739550
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=bu2 family=4 BO=2 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,11.069,184.43,41.58,104.21,111.02,78,1798648753033
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=au1 family=4 BO=0 BD=0 AO=1 AD=0 cpuset= quota=,XHTTP4_6,5,10.559,171.99,41.58,107.98,146.19,70,1798648765697
+xhttp6-impair-loss-v4-003758.txt,RC=0 tag=ad1 family=4 BO=0 BD=0 AO=0 AD=1 cpuset= quota=,XHTTP4_6,5,11.103,182.41,41.50,111.24,124.84,72,1798648778256
+xhttp6-impair-more-004326.txt,RC=0 tag=one0 family=4 BO=0 BD=0 AO=0 AD=0 cpuset= quota=,XHTTP4_6,1,11.943,161.99,41.85,115.38,150.65,74,1798649011974
+xhttp6-impair-more-004326.txt,RC=0 tag=one1 family=4 BO=0 BD=1 AO=0 AD=0 cpuset= quota=,XHTTP4_6,1,11.004,162.51,41.71,95.14,130.60,85,1798649025330
+xhttp6-impair-more-004326.txt,RC=0 tag=defbd1 family=4 BO=0 BD=1 AO=0 AD=0 cpuset= quota=,XHTTP4_6,5,8.835,144.28,41.95,94.76,132.38,82,1798649038175
+xhttp6-impair-more-004326.txt,RC=0 tag=cpu100bd1 family=4 BO=0 BD=1 AO=0 AD=0 cpuset= quota=100%,XHTTP4_6,5,6.785,119.89,41.67,137.39,206.03,56,1798649050851
+xhttp6-impair-more-004326.txt,RC=0 tag=cpu50bd1 family=4 BO=0 BD=1 AO=0 AD=0 cpuset= quota=50%,XHTTP4_6,5,3.169,48.26,41.64,103.58,177.56,69,1798649063598
+xhttp6-impair-more-004326.txt,RC=0 tag=v6bd1 family=6 BO=0 BD=1 AO=0 AD=0 cpuset= quota=,XHTTP6_6,5,10.858,161.78,41.54,139.68,177.08,64,1798649076454

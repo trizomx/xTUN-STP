@@ -1,5 +1,7 @@
 # xTUN
 
+[六路 XHTTP TCP 预研](labs/tcp-xhttp6/README.md) · UDP 验收后，计划在 1.6.3–1.6.4 合入。
+
 [1.6.0 更新和回滚](deploy/v16/README.md) · [纠错对照数据](labs/v16/README.md)
 
 [P3 BBR + fq 升级](deploy/p3-bbr/README.md) · 需要已运行的 P3。 · [手机实测](labs/p3-bbr/README.md)
