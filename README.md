@@ -1,5 +1,7 @@
 # xTUN
 
+[TCP 测试进展与安装索引](labs/tcp-xhttp6/mobile.md) · T1、T1-SS、Android T2。手机反馈下行达到约 100 Mbps，持续时间待核实。
+
 [六路 XHTTP TCP 预研](labs/tcp-xhttp6/README.md) · UDP 验收后，计划在 1.6.3–1.6.4 合入。
 
 [1.6.0 更新和回滚](deploy/v16/README.md) · [纠错对照数据](labs/v16/README.md)

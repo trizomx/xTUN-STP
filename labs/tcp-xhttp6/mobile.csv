@@ -1,0 +1,5 @@
+stage,route,metric,down_mbps_approx,duration_seconds_approx,source
+baseline,A+B,reported_plateau,30,,user
+T1,A+B,reported_plateau,35,,user
+T1,C+B,short_run,90,15,user
+TCP,unconfirmed,observed,100,,user
