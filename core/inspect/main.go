@@ -19,6 +19,7 @@ type node struct {
 	Type     string
 	Via      string
 	Download string
+	Return   string
 	Fallback bool
 }
 type report struct {
@@ -104,6 +105,9 @@ func inspect(data []byte) (r report) {
 	for _, l := range links {
 		r.Nodes[l.Upload].Download = r.Nodes[l.Download].Name
 		r.Nodes[l.Upload].Fallback = l.Fallback
+		if l.Return >= 0 {
+			r.Nodes[l.Upload].Return = r.Nodes[l.Return].Name
+		}
 	}
 	return
 }

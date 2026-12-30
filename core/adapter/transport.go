@@ -19,6 +19,7 @@ import (
 	"time"
 )
 
+var XTunDiagnostics = func(link.Diagnostic) {}
 var XTunQuality = func(string, link.Sample) {}
 var XTunStatus = func(string, int64) {}
 var errReturn = errors.New("udp return unavailable")
@@ -84,7 +85,18 @@ type splitProxy struct {
 	closed, degraded   bool
 }
 
+func (l XTunLink) Build(p C.Proxy, nodes []map[string]any) (C.Proxy, error) {
+	if l.Return >= 0 {
+		return newSplitProxy(p, nodes[l.Upload], nodes[l.Download], nodes[l.Return])
+	}
+	return NewXTunProxy(p, nodes[l.Upload], nodes[l.Download])
+}
+
 func NewXTunProxy(p C.Proxy, node, wg map[string]any) (C.Proxy, error) {
+	return newSplitProxy(p, node, wg, nil)
+}
+
+func newSplitProxy(p C.Proxy, node, wg, route map[string]any) (C.Proxy, error) {
 	s := &splitProxy{ProxyAdapter: p.Adapter()}
 	d := structure.NewDecoder(structure.Option{TagName: "proxy", WeaklyTypedInput: true, KeyReplacer: structure.DefaultKeyReplacer})
 	if e := d.Decode(wg, &s.opt); e != nil {
@@ -95,9 +107,20 @@ func NewXTunProxy(p C.Proxy, node, wg map[string]any) (C.Proxy, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.xreturn, err = parseXReturn(node, o)
+	source := node
+	if _, explicit := o["return-proxy"]; explicit {
+		if route == nil || route["name"] != o["return-proxy"] || o["transport"] != "xhttp" {
+			return nil, errReturn
+		}
+		source = route
+	}
+	s.xreturn, err = parseXReturn(source, o)
 	if err != nil {
 		return nil, err
+	}
+	if route != nil {
+		s.xreturn.option.Server, _ = route["server"].(string)
+		s.xreturn.option.Port, _ = route["port"].(int)
 	}
 	s.fec = fec
 	s.arq = true
@@ -174,7 +197,7 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	if e != nil {
 		return nil, stageFailure("TLS", e)
 	}
-	settings, _ := json.Marshal(map[string]any{"fec": s.fec, "arq": s.arq})
+	settings, _ := json.Marshal(map[string]any{"fec": s.fec, "arq": s.arq, "diagnostics": true})
 	if s.xreturn != nil {
 		settings, _ = json.Marshal(map[string]string{"transport": link.TCPMode})
 	}
@@ -189,17 +212,17 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 		return nil, stageFailure("SESSION", e)
 	}
 	if s.xreturn != nil {
-		addr := net.JoinHostPort(ip.String(), strconv.Itoa(s.port))
+		addr := net.JoinHostPort(ip.String(), strconv.Itoa(s.xreturn.option.Port))
 		mode := "XHTTP4"
 		if ip.Is6() {
 			mode = "XHTTP6"
 		}
 		run, cancel := context.WithCancel(context.Background())
-		b := &returnBind{Bind: conn.NewStdNetBind(), stream: c, mode: mode, remote: addr, cancel: cancel, queue: make(chan []byte, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
+		b := &returnBind{Bind: conn.NewStdNetBind(), stream: c, mode: mode, remote: addr, cancel: cancel, queue: make(chan link.TimedPacket, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
 		rx := link.TCPReceiver{Active: func(n int) { b.active.Store(int32(n)) }, Send: b.frame,
 			Deliver: func(data []byte) {
 				select {
-				case b.queue <- data:
+				case b.queue <- link.TimedPacket{Data: data}:
 				case <-b.done:
 				}
 			},
@@ -246,11 +269,12 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	c.SetDeadline(time.Time{})
 	u.SetDeadline(time.Time{})
 	keep = true
-	b := &returnBind{rx: link.NewReceiver(key), fecMode: s.fec.Mode, Bind: conn.NewStdNetBind(), udp: u, stream: c, id: id, mode: "UDP4", queue: make(chan []byte, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
+	b := &returnBind{rx: link.NewReceiver(key), fecMode: s.fec.Mode, Bind: conn.NewStdNetBind(), udp: u, stream: c, id: id, mode: "UDP4", queue: make(chan link.TimedPacket, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
 	if s.arq {
 		b.rx = link.NewARQReceiver(key, s.fec.Delay)
 		b.rx.EnableOrdering()
 	}
+	b.rx.Meter = link.NewMeter()
 	if ip.Is6() {
 		b.mode = "UDP6"
 	}
@@ -338,12 +362,16 @@ func (s *splitProxy) reset() {
 	}
 }
 func (s *splitProxy) open(ctx context.Context) (C.ProxyAdapter, error) {
+	host := s.opt.Server
+	if s.xreturn != nil && s.xreturn.option.Server != "" {
+		host = s.xreturn.option.Server
+	}
 	resolved := false
 	for index, resolve := range []func(context.Context, string) (netip.Addr, error){resolver.ResolveIPv6, resolver.ResolveIPv4} {
 		lookup, cancel := context.WithTimeout(ctx, 3*time.Second)
-		ip, e := netip.ParseAddr(s.opt.Server)
+		ip, e := netip.ParseAddr(host)
 		if e != nil {
-			ip, e = resolve(lookup, s.opt.Server)
+			ip, e = resolve(lookup, host)
 		} else if ip.Unmap().Is4() != (index == 1) {
 			cancel()
 			continue

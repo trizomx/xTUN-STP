@@ -14,9 +14,12 @@ class TunnelService : VpnService() {
         @Volatile var active = false
         @Volatile var status = "未连接"
         @Volatile var quality = ""
+        @Volatile var report: Pair<String,String>? = null
+        @Volatile var updated = 0L
         const val STOP = "xtun.stop"
     }
 
+    private var diagnostics = Diagnostics()
     private val handler = Handler(Looper.getMainLooper())
     private val ioPool = Executors.newCachedThreadPool()
     private val cm by lazy { getSystemService(ConnectivityManager::class.java) }
@@ -87,6 +90,8 @@ class TunnelService : VpnService() {
     }
 
     private fun cancelCore() {
+        diagnostics = Diagnostics()
+        updated = 0L
         quality = ""
         generation++
         child?.destroyForcibly()
@@ -213,6 +218,12 @@ class TunnelService : VpnService() {
                         handler.post {
                             if (generation != stamp) return@post
                             when {
+                                line.startsWith("DIAG ") -> {
+                                    if (line.length < 4096) runCatching {
+                                        report = diagnostics.sample(line.substring(5))
+                                        updated = SystemClock.elapsedRealtime()
+                                    }
+                                }
                                 line.startsWith("FEC ") -> {
                                     if (mode.startsWith("已连接")) quality = metrics.update(line)
                                 }
@@ -239,7 +250,7 @@ class TunnelService : VpnService() {
                                         return@post
                                     }
                                     val rtt = parts.getOrNull(2)?.toLongOrNull() ?: -1
-                                    if (rtt<0) { quality = ""; metrics = Metrics() } else metrics.probes++
+                                    if (rtt<0) { quality = ""; metrics = Metrics(); diagnostics = Diagnostics(); updated = 0L } else metrics.probes++
                                     val state = parts.getOrNull(1).orEmpty()
                                     mode = if (state.matches(Regex("XHTTP[46]_[0-6]"))) {
                                         val live = state.last()

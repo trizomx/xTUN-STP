@@ -21,7 +21,7 @@ change('config/config.go', 'for idx, mapping := range proxiesConfig {', '''
     for idx, mapping := range proxiesConfig {''')
 change('config/config.go', 'proxies[proxy.Name()] = proxy', '''
         if len(links)>0 && links[0].Upload==idx {
-            proxy,err=adapter.NewXTunProxy(proxy,mapping,proxiesConfig[links[0].Download])
+            proxy,err=links[0].Build(proxy, proxiesConfig)
             if err!=nil{return nil,nil,err}
             links=links[1:]
         }

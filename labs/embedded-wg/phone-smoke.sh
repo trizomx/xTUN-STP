@@ -44,8 +44,15 @@ cat > "$lab/udp" <<'GO'
             }
             report,err:=os.ReadFile(dir+"/relay.log")
             if err!=nil||!bytes.Contains(report,[]byte("inner TCP active: cc=bbr")){t.Fatal("BBR not confirmed",err)}
+            select{
+            case ok:=<-diagnostic:
+                if !ok{t.Fatal("incomplete diagnostic report")}
+            case <-time.After(9*time.Second): t.Fatal("no server telemetry")
+            }
 GO
 sed "/defer c.Close()$/r $lab/udp" core/adapter/xtun_loop_test.go > "$lab/test.go"
+sed -i '/^import (/a \    "github.com/metacubex/mihomo/internal/link"' "$lab/test.go"
+sed -i '/s := proxy.Adapter()/a \            diagnostic:=make(chan bool,1); XTunDiagnostics=func(d link.Diagnostic){select{case diagnostic<- (d.Server!=nil && d.Server.Wire>0 && d.Client.Wire>0 && d.Server.WG>0 && d.Client.WG>0 && d.Client.Dequeued>0 && d.Server.Dequeued>0 && d.RTT>=0):default:}}' "$lab/test.go"
 echo '{"Replace":{"'$CORE'/adapter/xtun_loop_test.go":"'$lab'/test.go"}}' > "$lab/client.json"
 cd "$CORE"
 go test -overlay="$lab/client.json" -vet=off -tags with_gvisor -mod=readonly -count=1 -timeout=50s -run='^TestXTunLoop$/IPv./udp$' -v ./adapter

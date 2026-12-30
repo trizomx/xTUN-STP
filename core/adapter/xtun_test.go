@@ -53,7 +53,7 @@ func TestXTunLinks(t *testing.T) {
 			}
 			links, e := XTunLinks(nodes)
 			if name == "valid" || name == "default" {
-				if e != nil || !reflect.DeepEqual(links, []XTunLink{{0, 2, name == "valid"}}) {
+				if e != nil || !reflect.DeepEqual(links, []XTunLink{{0, 2, name == "valid", -1}}) {
 					t.Fatal(e, links)
 				}
 			} else if e == nil {
@@ -85,5 +85,41 @@ func TestXHTTPReturn(t *testing.T) {
 			t.Fatal(tc.k)
 		}
 		tc.m[tc.k] = old
+	}
+}
+
+func TestIndependentReturn(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	for _, tc := range []string{"valid", "missing", "nested", "chained", "udp", "badport", "via", "badtype"} {
+		t.Run(tc, func(t *testing.T) {
+			opts := map[string]any{"download-proxy": "wg", "return-proxy": "back", "transport": "xhttp", "fallback": false}
+			up := map[string]any{"name": "up", "type": "ss", "xtun-opts": opts}
+			back := map[string]any{"name": "back", "server": "::1", "port": 8443, "type": "vless", "uuid": "00000000-0000-4000-8000-000000000001", "tls": true, "servername": returnSNI, "client-fingerprint": "firefox", "network": "xhttp", "xhttp-opts": map[string]any{"path": "/download", "mode": "auto"}, "reality-opts": map[string]any{"public-key": base64.RawURLEncoding.EncodeToString(make([]byte, 32))}}
+			wg := map[string]any{"name": "wg", "server": "127.0.0.3", "port": 45399, "type": "wireguard", "private-key": key, "public-key": key}
+			switch tc {
+			case "missing":
+				opts["return-proxy"] = "unknown"
+			case "nested":
+				back["xtun-opts"] = opts
+			case "chained":
+				back["dialer-proxy"] = "up"
+			case "udp":
+				opts["transport"] = "udp"
+			case "badport":
+				back["port"] = 65536
+			case "via":
+				up["dialer-proxy"] = "back"
+			case "badtype":
+				back["type"] = "ss"
+			}
+			links, e := XTunLinks([]map[string]any{up, wg, back})
+			if tc == "valid" {
+				if e != nil || len(links) != 1 || links[0].Return != 2 {
+					t.Fatal(e, links)
+				}
+			} else if e == nil {
+				t.Fatal("invalid return accepted")
+			}
+		})
 	}
 }

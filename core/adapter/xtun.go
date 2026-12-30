@@ -14,6 +14,7 @@ type XTunLink struct {
 	Upload   int
 	Download int
 	Fallback bool
+	Return   int // -1 uses the original uplink settings
 }
 
 func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
@@ -42,9 +43,27 @@ func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s 应为映射", path)
 		}
+		ret := -1
+		source := node
+		if ref, has := opts["return-proxy"]; has {
+			name, _ := ref.(string)
+			j, found := index[name]
+			if !found || j == i || opts["transport"] != "xhttp" {
+				return nil, fmt.Errorf("%s.return-proxy 需要独立的 XHTTP 节点和 transport: xhttp", path)
+			}
+			source = nodes[j]
+			host, _ := source["server"].(string)
+			port, _ := source["port"].(int)
+			_, chain := source["dialer-proxy"]
+			_, nested := source["xtun-opts"]
+			if chain || nested || strings.TrimSpace(host) == "" || port < 1 || port > 65535 {
+				return nil, fmt.Errorf("%s.return-proxy 需要独立的直连回程节点", path)
+			}
+			ret = j
+		}
 		for key := range opts {
 			switch key {
-			case "download-proxy", "fallback":
+			case "download-proxy", "fallback", "return-proxy":
 			case "token", "upload-server", "server-name":
 				v, _ := opts[key].(string)
 				if strings.TrimSpace(v) == "" || len(v) > 256 || (key == "token" && len(v) < 32) {
@@ -59,7 +78,7 @@ func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
 					return nil, fmt.Errorf("%s.transport 应为 udp 或 xhttp", path)
 				}
 				if opts[key] == "xhttp" {
-					if _, e := parseXReturn(node, opts); e != nil {
+					if _, e := parseXReturn(source, opts); e != nil {
 						return nil, fmt.Errorf("%s %w", path, e)
 					}
 					for _, k := range []string{"fec", "arq"} {
@@ -119,7 +138,7 @@ func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
 		if _, has := opts["fallback"]; has && !valid {
 			return nil, fmt.Errorf("%s.fallback 应为布尔值", path)
 		}
-		seen := map[int]bool{j: true}
+		seen := map[int]bool{j: true, ret: true}
 		for at := i; ; {
 			if seen[at] {
 				return nil, fmt.Errorf("%s 的拨号链存在环路或复用下行", path)
@@ -139,7 +158,7 @@ func XTunLinks(nodes []map[string]any) ([]XTunLink, error) {
 			}
 			at = target
 		}
-		links = append(links, XTunLink{i, j, fallback})
+		links = append(links, XTunLink{i, j, fallback, ret})
 	}
 	return links, nil
 }

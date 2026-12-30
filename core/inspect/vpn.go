@@ -82,6 +82,10 @@ func vpn(out *os.File) {
 	raw.Tun.MTU = 1360
 	raw.Tun.AutoRoute = false
 	raw.Tun.AutoDetectInterface = false
+	adapter.XTunDiagnostics = func(d link.Diagnostic) {
+		data, _ := json.Marshal(d)
+		fmt.Fprintln(out, "DIAG", string(data))
+	}
 	adapter.XTunQuality = func(mode string, s link.Sample) {
 		data, _ := json.Marshal(s)
 		fmt.Fprintln(out, "FEC", mode, string(data))

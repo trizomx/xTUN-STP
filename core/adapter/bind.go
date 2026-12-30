@@ -30,7 +30,7 @@ type returnBind struct {
 	once            sync.Once
 	writeMu, openMu sync.Mutex
 	stop            chan struct{}
-	queue           chan []byte
+	queue           chan link.TimedPacket
 	pongs           chan []byte
 }
 
@@ -84,7 +84,11 @@ func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
 					return 0, e
 				}
 				eps[i] = ep
-				sizes[i] = copy(pkts[i], data)
+				sizes[i] = copy(pkts[i], data.Data)
+				if b.rx != nil {
+					b.rx.Meter.Dequeue(data.At, len(b.queue)+1)
+					b.rx.Meter.WGBytes(sizes[i])
+				}
 				if i+1 >= len(pkts) || i+1 >= b.BatchSize() {
 					return i + 1, nil
 				}
@@ -132,7 +136,7 @@ func (b *returnBind) read() {
 	enqueue := func(pkts [][]byte) bool {
 		for _, pkt := range pkts {
 			select {
-			case b.queue <- pkt:
+			case b.queue <- link.TimedPacket{Data: pkt, At: time.Now()}:
 			case <-b.done:
 				return false
 			}
@@ -156,7 +160,14 @@ func (b *returnBind) read() {
 		if e != nil {
 			return
 		}
-		if n == 20 && string(buf[:4]) == link.Pong {
+		if n > 36 && n <= 512 && string(buf[:4]) == "XT1Q" {
+			if b.rx.ReadDiagnostic(buf[:n], buf[4:20]) != nil {
+				select {
+				case b.pongs <- bytes.Clone(buf[:n]):
+				default:
+				}
+			}
+		} else if n == 20 && string(buf[:4]) == link.Pong {
 			select {
 			case b.pongs <- bytes.Clone(buf[4:n]):
 			default:
@@ -183,6 +194,11 @@ func (b *returnBind) monitor() {
 	var sent time.Time
 	var nonce []byte
 	missed := 0
+	report := func(ms int64, server *link.Interval) {
+		if b.udp != nil && b.rx.Meter != nil {
+			XTunDiagnostics(link.Diagnostic{Family: b.mode, Client: b.rx.Meter.Snapshot(len(b.queue)), Server: server, Loss: b.rx.LossWindow(), RTT: ms})
+		}
+	}
 	var pending <-chan time.Time
 	var wake <-chan struct{}
 	if b.rx != nil {
@@ -226,6 +242,9 @@ func (b *returnBind) monitor() {
 				return
 			}
 		case <-tick.C:
+			if missed > 0 {
+				report(-1, nil)
+			}
 			if missed >= 3 {
 				return
 			}
@@ -237,7 +256,15 @@ func (b *returnBind) monitor() {
 				return
 			}
 		case data := <-b.pongs:
-			if bytes.Equal(data, nonce) {
+			var server *link.Interval
+			if b.udp != nil && len(data) > 16 {
+				server = b.rx.ReadDiagnostic(data, nonce)
+				if server == nil {
+					continue
+				}
+				data = data[4:20]
+			}
+			if bytes.Equal(data, nonce) && len(nonce) == 16 {
 				missed = 0
 				nonce = nil
 				next := time.Since(sent).Milliseconds()
@@ -249,6 +276,7 @@ func (b *returnBind) monitor() {
 				}
 				rtt = next
 				XTunStatus(b.status(), rtt)
+				report(rtt, server)
 			}
 		}
 	}

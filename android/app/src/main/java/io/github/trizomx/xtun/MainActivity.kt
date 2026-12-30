@@ -15,6 +15,8 @@ class MainActivity : Activity() {
     private val teal = 0xff00665d.toInt()
     private val paper = 0xfff1f6f5.toInt()
     private val inspector by lazy { Inspector(applicationContext) }
+    private lateinit var diagnosticView: TextView
+    private lateinit var copyReport: Button
     private lateinit var quality: TextView
     private lateinit var network: TextView
     private lateinit var message: TextView
@@ -62,7 +64,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
         with(page) {
             label("xTUN", 32, ink, true)
-            label("ANDROID    /    1.6.0     ·     Mihomo 1.19.35", 13, muted)
+            label("ANDROID    /    1.6.1-T2     ·     Mihomo 1.19.35", 13, muted)
             with(card(ink)) {
                 network = label("未连接", 22, -1, true)
                 selected = label("请先导入订阅", 15, 0xff9fe6d7.toInt())
@@ -75,6 +77,25 @@ class MainActivity : Activity() {
                         val ask = VpnService.prepare(this@MainActivity)
                         if (ask != null) startActivityForResult(ask,2) else startTunnel()
                     }
+                }
+            }
+            with(card()) {
+                var expanded = false
+                val toggle = label("链路诊断    ＋",18,teal,true)
+                toggle.setPadding(0,dp(10),0,dp(10))
+                diagnosticView = label("",14,ink).apply { visibility=8 }
+                copyReport = action("复制诊断报告") {
+                    val result = TunnelService.report ?: return@action
+                    val clipboard=getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("xTUN 1.6.1-T2",result.second))
+                    Toast.makeText(this@MainActivity,"已复制最近两分钟内的诊断数据",Toast.LENGTH_SHORT).show()
+                }.apply { visibility=8 }
+                toggle.setOnClickListener {
+                    expanded = !expanded
+                    toggle.text = if (expanded) "链路诊断    －" else "链路诊断    ＋"
+                    diagnosticView.visibility=if(expanded) 0 else 8
+                    copyReport.visibility=diagnosticView.visibility
+                    drawStatus()
                 }
             }
             with(card()) {
@@ -145,6 +166,18 @@ class MainActivity : Activity() {
     private fun drawStatus() {
         val active = TunnelService.active
         network.text = TunnelService.status
+        val snapshot = TunnelService.report
+        copyReport.isEnabled = snapshot!=null
+        if (diagnosticView.visibility==0) {
+            val stale=!active || TunnelService.updated==0L ||
+                android.os.SystemClock.elapsedRealtime()-TunnelService.updated>12000
+            val info = when {
+                snapshot==null -> "选择 UDP 节点，连接约 5 秒后显示。"
+                stale -> "上次采样 · 当前未更新\n"+snapshot.first
+                else -> snapshot.first
+            }
+            if (diagnosticView.text!=info) diagnosticView.text=info
+        }
         val metrics = TunnelService.quality
         quality.visibility = if (metrics.isEmpty()) 8 else 0
         if (quality.text != metrics) quality.text = metrics
@@ -225,7 +258,7 @@ class MainActivity : Activity() {
     private fun visible(p: JSONObject): List<JSONObject> {
         val a = p.getJSONArray("Nodes")
         val nodes = (0 until a.length()).map { a.getJSONObject(it) }
-        val hidden = nodes.flatMap { listOf(it.optString("Via"),it.optString("Download")) }.toSet()
+        val hidden = nodes.flatMap { listOf(it.optString("Via"),it.optString("Download"),it.optString("Return")) }.toSet()
         return nodes.filterNot { it.getString("Name") in hidden }.ifEmpty { nodes }
     }
     private fun selectedNode(p: JSONObject): String {
@@ -323,6 +356,7 @@ class MainActivity : Activity() {
                 label(if (chosen) "●  当前选择" else "○  选择",13,teal,true)
                 label(name,18,ink,true)
                 label(item.getString("Type").uppercase() +
+                    (if (item.optString("Return").isNotEmpty()) " · 六路 XHTTP" else "") +
                     (if (item.optString("Via").isNotEmpty()) " · 链式代理" else "") +
                     fallbackLabel(report,name).let { if (it.isEmpty()) "" else " · $it" },14,muted)
                 setOnClickListener { change("Node",name) }

@@ -34,3 +34,19 @@ xtun-opts:
 3. 测试内联节点和 proxy-providers 更新。先验证候选配置，再原子切换。失败保留上次有效配置。保留规则、DNS、TUN 和组成员语义，检查 `include-all`、`filter`、`exclude-filter` 和 `exclude-type` 是否意外选入下行节点。
 4. 旧草案 `type: xtun` 不自动迁移。维护者须恢复真实上行类型和参数，将下行配置单列为 WG 节点，再添加引用。原版客户端应使用移除扩展字段且保留原代理链的普通订阅。
 5. 示例中的地址和密钥都是占位符。使用临时测试密钥验证正向流程，禁止提交真实订阅和私钥。普通用户无需手动管理密钥。
+
+## 1.6.1-T2 独立 XHTTP 回程
+
+在 SS 等上行节点中设置以下字段。上行经 SSH 时还可在该节点顶层设置 dialer-proxy 引用内联 SSH。保留现有 cert-sha256 证书指纹。
+
+```yaml
+xtun-opts:
+  transport: xhttp
+  download-proxy: WG-B
+  return-proxy: XHTTP-B
+  upload-server: 127.0.0.1
+  relay-port: 58800
+  fallback: false
+```
+
+WG-B 提供内层 WG 密钥和地址。XHTTP-B 为单独的 VLESS REALITY XHTTP 节点，server 和 port 指向实际回程中转，使用 C 的认证信息、固定 SNI 及 auto 模式。客户端直接拨号到该地址，六路共用此配置。回程目标仍为 C 的 127.0.0.2 和 relay-port。XHTTP-B 禁止再配置 dialer-proxy 或 xtun-opts，也不可被上行链复用。应用隐藏作为回程辅助的节点，选择组中只放可选入口。UDP 模式不得设置 return-proxy。旧版 XHTTP 配置不指定该字段时仍使用 WG 的 server 和 relay-port 拨号。
