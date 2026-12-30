@@ -51,7 +51,12 @@ func (b *returnBind) shutdown() {
 		b.stream.Close()
 	})
 }
-func (b *returnBind) BatchSize() int { return 1 }
+func (b *returnBind) BatchSize() int {
+	if b.udp != nil {
+		return 32
+	}
+	return 1
+}
 func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
 	b.openMu.Lock()
 	defer b.openMu.Unlock()
@@ -73,13 +78,22 @@ func (b *returnBind) Open(_ uint16) ([]conn.ReceiveFunc, uint16, error) {
 		case <-b.done:
 			return 0, net.ErrClosed
 		case data := <-b.queue:
-			ep, e := b.ParseEndpoint(remote)
-			if e != nil {
-				return 0, e
+			for i := 0; ; i++ {
+				ep, e := b.ParseEndpoint(remote)
+				if e != nil {
+					return 0, e
+				}
+				eps[i] = ep
+				sizes[i] = copy(pkts[i], data)
+				if i+1 >= len(pkts) || i+1 >= b.BatchSize() {
+					return i + 1, nil
+				}
+				select {
+				case data = <-b.queue:
+				default:
+					return i + 1, nil
+				}
 			}
-			eps[0] = ep
-			sizes[0] = copy(pkts[0], data)
-			return 1, nil
 		}
 	}
 	return []conn.ReceiveFunc{receive}, port, nil
@@ -114,8 +128,31 @@ func (b *returnBind) Send(bufs [][]byte, _ conn.Endpoint) error {
 func (b *returnBind) read() {
 	defer b.shutdown()
 	buf := make([]byte, link.Max)
+	var deadline time.Time
+	enqueue := func(pkts [][]byte) bool {
+		for _, pkt := range pkts {
+			select {
+			case b.queue <- pkt:
+			case <-b.done:
+				return false
+			}
+		}
+		return true
+	}
 	for {
+		if next := b.rx.OrderDeadline(); !next.Equal(deadline) {
+			if err := b.udp.SetReadDeadline(next); err != nil {
+				return
+			}
+			deadline = next
+		}
 		n, e := b.udp.Read(buf)
+		if err, ok := e.(net.Error); ok && err.Timeout() && !deadline.IsZero() {
+			if !enqueue(b.rx.FlushOrder(time.Now())) {
+				return
+			}
+			continue
+		}
 		if e != nil {
 			return
 		}
@@ -127,12 +164,8 @@ func (b *returnBind) read() {
 		} else if n == 28 && string(buf[:4]) == "XT4W" {
 			b.rx.Tail(buf[:n], time.Now())
 		} else {
-			for _, pkt := range b.rx.Accept(buf[:n], time.Now()) {
-				select {
-				case b.queue <- pkt:
-				case <-b.done:
-					return
-				}
+			if !enqueue(b.rx.Accept(buf[:n], time.Now())) {
+				return
 			}
 		}
 	}

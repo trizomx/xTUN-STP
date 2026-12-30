@@ -17,6 +17,7 @@ type block struct {
 	complete    bool
 }
 type Receiver struct {
+	order      *reorderBuffer
 	gaps       map[uint64]gap
 	grace      time.Duration
 	Wake       chan struct{}
@@ -120,7 +121,7 @@ func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
 			r.state[slot] = 4
 			r.sample.Retransmitted++
 			r.sample.RetryBytes += uint64(len(p))
-			out = append(out, bytes.Clone(b[2:]))
+			out = r.deliver(out, seq, bytes.Clone(b[2:]), now)
 		} else {
 			if r.state[slot]&1 != 0 {
 				return nil
@@ -129,7 +130,7 @@ func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
 				r.sample.Reordered++
 			}
 			if r.state[slot] == 0 {
-				out = append(out, bytes.Clone(b[2:]))
+				out = r.deliver(out, seq, bytes.Clone(b[2:]), now)
 			}
 			r.state[slot] |= 1
 			r.sample.DataBytes += uint64(len(p))
@@ -220,7 +221,10 @@ func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
 		delete(r.gaps, n)
 		r.state[n%window] = 2
 		r.sample.Recovered++
-		out = append(out, d[2:2+int(be.Uint16(d))])
+		if retry {
+			r.sample.Hybrid++
+		}
+		out = r.deliver(out, n, d[2:2+int(be.Uint16(d))], now)
 	}
 	return out
 }

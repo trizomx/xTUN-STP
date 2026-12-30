@@ -249,6 +249,7 @@ func (s *splitProxy) connect(ctx context.Context, ip netip.Addr) (*returnBind, e
 	b := &returnBind{rx: link.NewReceiver(key), fecMode: s.fec.Mode, Bind: conn.NewStdNetBind(), udp: u, stream: c, id: id, mode: "UDP4", queue: make(chan []byte, 512), pongs: make(chan []byte, 4), done: make(chan struct{})}
 	if s.arq {
 		b.rx = link.NewARQReceiver(key, s.fec.Delay)
+		b.rx.EnableOrdering()
 	}
 	if ip.Is6() {
 		b.mode = "UDP6"

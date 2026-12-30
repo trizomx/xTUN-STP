@@ -13,3 +13,5 @@ local.properties
 *.pcap*
 /configs/local*
 .DS_Store
+
+/android/.kotlin/

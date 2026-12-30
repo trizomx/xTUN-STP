@@ -13,12 +13,15 @@ def replace(s,old,new):
 s=replace(original,'"net"','"net"\n "os"')
 s=replace(s,'type returnBind struct {','''type returnBind struct {
     frames, calls, largest, peak atomic.Int64''')
-s=replace(s,'BatchSize() int { return 1 }','''BatchSize() int {
+a=s.index('BatchSize() int {')
+z=s.index('func (b *returnBind) Open',a)
+s=replace(s,s[a:z],'''BatchSize() int {
     if os.Getenv("WG_BATCH")=="32" {return 32}
     return 1
-}''')
-a=s.index('ep, e := b.ParseEndpoint(remote)')
-z=s.index('return 1, nil',a)+len('return 1, nil')
+}
+''')
+a=s.index('for i := 0; ; i++ {')
+z=s.index('\n\t\t}',a)
 s=s[:a]+'''n:=0
             if depth:=int64(len(b.queue)+1); depth>b.peak.Load(){ b.peak.Store(depth) }
         drain:

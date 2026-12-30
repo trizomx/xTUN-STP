@@ -82,6 +82,8 @@ func (c codecs) get(k, m int) reedsolomon.Encoder {
 }
 
 type Encoder struct {
+	smoothed float64
+	measured bool
 	Options
 	key      []byte
 	send     func([]byte) error
@@ -195,6 +197,7 @@ func (e *Encoder) Flush() error {
 
 // Feedback is a rolling two-second sample over the authenticated uplink.
 type Sample struct {
+	Hybrid, Deferred                                                    uint64
 	ARQ                                                                 bool
 	Requests, Retransmitted, RetryBytes                                 uint64
 	Total, Lost, Residual, Recovered, Reordered, DataBytes, ParityBytes uint64
@@ -207,18 +210,30 @@ func (e *Encoder) Adapt(s Sample) error {
 		return nil
 	}
 	loss := float64(s.Lost) / float64(s.Total)
+	// Increase protection promptly, decay over several two-second reports.
+	// A single RTT difference does not identify congestion.
+	if !e.measured || loss >= e.smoothed {
+		e.smoothed = loss
+		e.measured = true
+	} else {
+		e.smoothed = .65*e.smoothed + .35*loss
+	}
 	k, m := 10, 1
 	switch {
-	case loss >= .10 || s.Jitter > 60:
-		k, m = 12, 1
-	case loss >= .05:
-		k, m = 6, 2
-	case loss >= .03:
+	case e.smoothed >= .075:
+		k, m = 10, 3
+	case e.smoothed >= .035:
 		k, m = 8, 2
-	case loss < .002:
+	case e.smoothed >= .015:
+		k, m = 12, 2
+	case e.smoothed < .002:
 		k, m = 1, 0
-	case loss < .01:
+	case e.smoothed < .01:
 		k, m = 12, 1
+	}
+	// Avoid selecting a target persistently above the configured budget.
+	for m > 1 && float64(m) > e.Cap*float64(k)+1e-9 {
+		m--
 	}
 	if k == e.k && m == e.m {
 		return nil

@@ -91,6 +91,7 @@ func (c *Cache) Resend(ids []byte, now time.Time) error {
 type gap struct {
 	since, due time.Time
 	requests   int
+	deferred   bool
 }
 
 func NewARQReceiver(key []byte, delay int) *Receiver {
@@ -174,6 +175,16 @@ func (r *Receiver) Requests(now time.Time, rtt int64) ([]byte, bool) {
 		if g.requests >= 2 || now.Before(g.due) || len(ids) >= maxRequest*8 {
 			continue
 		}
+		// Hybrid repair. Each authenticated RS parity shard replaces one
+		// missing original in the first request round. A timeout restores
+		// ordinary selective ARQ if the chosen retransmission was lost.
+		if g.requests == 0 && !g.deferred && r.coveredByParity(n) {
+			g.deferred = true
+			g.due = now.Add(wait)
+			r.gaps[n] = g
+			r.sample.Deferred++
+			continue
+		}
 		ids = be.AppendUint64(ids, n)
 		g.requests++
 		g.due = now.Add(wait)
@@ -181,4 +192,29 @@ func (r *Receiver) Requests(now time.Time, rtt int64) ([]byte, bool) {
 		r.sample.Requests++
 	}
 	return ids, len(r.gaps) > 0
+}
+
+// Only a parity frame establishes the final size of a shortened block.
+// Reserve the highest missing sequence numbers for RS reconstruction.
+func (r *Receiver) coveredByParity(n uint64) bool {
+	for offset := uint64(0); offset < 16 && offset <= n; offset++ {
+		base := n - offset
+		b := r.blocks[base%uint64(len(r.blocks))]
+		if b == nil || b.base != base || b.complete || b.k <= int(offset) {
+			continue
+		}
+		credit := 0
+		for j := 0; j < b.m; j++ {
+			if b.shards[16+j] != nil {
+				credit++
+			}
+		}
+		for j := b.k - 1; j >= int(offset); j-- {
+			if b.shards[j] == nil {
+				credit--
+			}
+		}
+		return credit >= 0
+	}
+	return false
 }
