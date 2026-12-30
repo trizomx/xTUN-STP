@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/hmac"
+	"log"
 
 	"encoding/binary"
 	"net"
@@ -12,6 +13,12 @@ import (
 )
 
 var sessions sync.Map
+
+// xHTTP lane window; overridden by -tcp-pending and -tcp-age.
+var (
+	tcpPending = 512
+	tcpAgeMs   = 200
+)
 
 type lane struct {
 	proof      []byte
@@ -108,8 +115,9 @@ func serveTCP(c net.Conn, key []byte) {
 	if link.Write(c, link.Session, id) != nil {
 		return
 	}
-	wg, e := net.DialUDP("udp", nil, backend)
+	wg, e := openBackend()
 	if e != nil {
+		log.Print("XHTTP6 backend unavailable: ", e)
 		return
 	}
 	defer wg.Close()
@@ -124,7 +132,7 @@ func serveTCP(c net.Conn, key []byte) {
 		close(x.out)
 		x.c.Close()
 		for _, f := range x.pending {
-			if !f.repaired && len(backlog) < 2048 {
+			if !f.repaired && len(backlog) < max(2048, link.Lanes*tcpPending+1) {
 				backlog = append(backlog, f)
 			}
 		}
@@ -210,10 +218,10 @@ func serveTCP(c net.Conn, key []byte) {
 		for i := 0; i < link.Lanes; i++ {
 			x := lanes[cursor]
 			cursor = (cursor + 1) % link.Lanes
-			if x == nil || x == avoid || len(x.pending) >= 128 || len(x.out) >= cap(x.out)-2 {
+			if x == nil || x == avoid || len(x.pending) >= tcpPending || len(x.out) >= cap(x.out)-2 {
 				continue
 			}
-			if len(x.pending) > 0 && now.Sub(x.pending[0].sent) > 55*time.Millisecond {
+			if len(x.pending) > 0 && now.Sub(x.pending[0].sent) > time.Duration(tcpAgeMs)*time.Millisecond {
 				continue
 			}
 			return x

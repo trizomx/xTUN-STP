@@ -17,6 +17,7 @@ import (
 	"github.com/metacubex/wireguard-go/conn"
 	"github.com/metacubex/wireguard-go/device"
 	"github.com/metacubex/wireguard-go/tun"
+	"github.com/trizomx/xtun/internal/link"
 )
 
 type wgStack struct {
@@ -32,10 +33,12 @@ func (s *wgStack) Close() error             { s.once.Do(func() { close(s.events)
 // WG owns the buffers passed to Send. Only queued copies outlive the call.
 type memoryBind struct {
 	conn.Bind
-	input, output chan []byte
-	done          chan struct{}
-	lock          sync.Mutex
-	stop          chan struct{}
+	input  chan []byte
+	output chan link.TimedPacket
+	meter  *link.Meter
+	done   chan struct{}
+	lock   sync.Mutex
+	stop   chan struct{}
 }
 
 func (b *memoryBind) BatchSize() int { return 32 }
@@ -79,7 +82,7 @@ func (b *memoryBind) Send(bufs [][]byte, _ conn.Endpoint) error {
 		select {
 		case <-b.done:
 			return net.ErrClosed
-		case b.output <- slices.Clone(p):
+		case b.output <- link.TimedPacket{Data: slices.Clone(p), At: time.Now()}:
 		}
 	}
 	return nil
@@ -121,7 +124,9 @@ func (w *embedded) Read(p []byte) (int, error) {
 			return 0, os.ErrDeadlineExceeded
 		}
 		select {
-		case v := <-w.output:
+		case queued := <-w.output:
+			w.meter.Dequeue(queued.At, len(w.output)+1)
+			v := queued.Data
 			return copy(p, v), nil
 		default:
 		}
@@ -134,7 +139,9 @@ func (w *embedded) Read(p []byte) (int, error) {
 		return 0, net.ErrClosed
 	case <-timeout:
 		return 0, os.ErrDeadlineExceeded
-	case v := <-w.output:
+	case queued := <-w.output:
+		w.meter.Dequeue(queued.At, len(w.output)+1)
+		v := queued.Data
 		if len(v) > len(p) {
 			return 0, io.ErrShortBuffer
 		}
@@ -208,7 +215,7 @@ func startEmbedded() (*embedded, error) {
 	if e = attachFlows(ctx, stack); e != nil {
 		return nil, e
 	}
-	b := &memoryBind{Bind: conn.NewStdNetBind(), input: make(chan []byte, 128), output: make(chan []byte, 512), done: make(chan struct{})}
+	b := &memoryBind{Bind: conn.NewStdNetBind(), input: make(chan []byte, 128), meter: link.NewMeter(), output: make(chan link.TimedPacket, 512), done: make(chan struct{})}
 	w := &embedded{memoryBind: b, cancel: cancel, wg: device.NewDevice(&wgStack{Stack: stack, events: make(chan tun.Event)}, b, device.NewLogger(device.LogLevelSilent, ""), 2)}
 	if w.wg.IpcSet(wgSettings) != nil || w.wg.Up() != nil {
 		close(b.done)
@@ -217,4 +224,8 @@ func startEmbedded() (*embedded, error) {
 	}
 	ok = true
 	return w, nil
+}
+
+func (w *embedded) queueMeter() (*link.Meter, func() int) {
+	return w.meter, func() int { return len(w.output) }
 }

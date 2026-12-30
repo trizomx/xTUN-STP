@@ -17,6 +17,9 @@ type block struct {
 	complete    bool
 }
 type Receiver struct {
+	Meter      *Meter
+	interval   LossWindow
+	run        uint64
 	order      *reorderBuffer
 	gaps       map[uint64]gap
 	grace      time.Duration
@@ -36,6 +39,7 @@ func (r *Receiver) settle(until uint64) {
 	for ; r.next < until; r.next++ {
 		slot := r.next % window
 		r.sample.Total++
+		r.recordLoss(1, r.state[slot]&1 != 0, r.state[slot]&7 == 0)
 		if r.state[slot]&1 == 0 {
 			r.sample.Lost++
 			if r.state[slot]&6 == 0 {
@@ -96,6 +100,7 @@ func (r *Receiver) Accept(p []byte, now time.Time) [][]byte {
 	if !parity && (idx >= k || !validBody(b) || int(be.Uint16(b))+2 != len(b) || m > 0 && len(b) > maxShard) {
 		return nil
 	}
+	r.Meter.Frame(p, false)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	seq := base + uint64(idx)

@@ -29,7 +29,7 @@ s=s[:a]+'''n:=0
                 ep,e:=b.ParseEndpoint(remote)
                 if e!=nil {return 0,e}
                 eps[n]=ep
-                sizes[n]=copy(pkts[n],data)
+                sizes[n]=copy(pkts[n],data.Data)
                 n++
                 if n>=len(pkts){break}
                 select {case data= <-b.queue: default:break drain}

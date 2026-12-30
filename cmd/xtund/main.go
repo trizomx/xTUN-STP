@@ -1,4 +1,4 @@
-// xtund relays encrypted WireGuard datagrams. Optional embedded WG terminates UDP sessions.
+// xtund relays encrypted WireGuard datagrams. Optional embedded WG terminates UDP and XHTTP sessions.
 package main
 
 import (
@@ -120,8 +120,26 @@ func serve(c net.Conn) {
 	if link.Write(c, link.Ready, nil) != nil {
 		return
 	}
+	var meter *link.Meter
+	depth := func() int { return 0 }
+	if fields["diagnostics"] == true {
+		if q, ok := wg.(interface {
+			queueMeter() (*link.Meter, func() int)
+		}); ok {
+			meter, depth = q.queueMeter()
+		} else {
+			meter = link.NewMeter()
+		}
+	}
 	feedback := make(chan link.Sample, 1)
-	send := func(data []byte) error { _, err := udp.WriteToUDP(data, dst); return err }
+	send := func(data []byte) error {
+		_, err := udp.WriteToUDP(data, dst)
+		meter.Frame(data, err != nil)
+		if err != nil && meter != nil {
+			log.Print("diagnostics: UDP data send failed")
+		}
+		return err
+	}
 	var cache *link.Cache
 	if arq {
 		cache = link.NewCache(key, send)
@@ -171,6 +189,7 @@ func serve(c net.Conn) {
 			if arq {
 				tail = now.Add(link.TailDelay)
 			}
+			meter.WGBytes(n)
 			if enc.Push(data[:n], now) != nil {
 				return
 			}
@@ -207,7 +226,11 @@ func serve(c net.Conn) {
 			if len(data) != 16 {
 				return
 			}
-			if _, e = udp.WriteToUDP(append([]byte(link.Pong), data...), dst); e != nil {
+			pong := append([]byte(link.Pong), data...)
+			if meter != nil {
+				pong = link.DiagnosticPong(key, data, meter.Snapshot(depth()))
+			}
+			if _, e = udp.WriteToUDP(pong, dst); e != nil {
 				return
 			}
 		default:
@@ -218,15 +241,21 @@ func serve(c net.Conn) {
 func main() {
 	addr := flag.String("listen", "127.0.0.1:58800", "TLS uplink address")
 	down := flag.String("udp", ":58800", "UDP return address")
+	pending := flag.Int("tcp-pending", tcpPending, "XHTTP6 max unacknowledged frames per lane")
+	age := flag.Int("tcp-age", tcpAgeMs, "XHTTP6 stop assigning a lane after oldest unacked frame age in ms")
 	wg := flag.String("wg", "127.0.0.1:51820", "local WireGuard peer")
 	path := flag.String("identity", "/etc/xtun/identity.pem", "persistent self-signed TLS identity")
 	printPin := flag.Bool("print-pin", false, "initialize if missing, print certificate SHA-256 and exit")
 	secret := flag.String("token-file", "", "shared admission token (mandatory outside loopback)")
 	max := flag.Int("max", 128, "session limit")
 
-	config := flag.String("embedded-config", "", "UDP only: single peer WG credentials")
+	config := flag.String("embedded-config", "", "UDP and XHTTP: single peer WG credentials")
 	check := flag.Bool("check-embedded", false, "check embedded WG configuration and exit")
 	flag.Parse()
+	if *pending < 1 || *pending > 512 || *age < 1 || *age > 1000 {
+		log.Fatal("tcp-pending must be 1..512 and tcp-age 1..1000 ms")
+	}
+	tcpPending, tcpAgeMs = *pending, *age
 	if *config != "" || *check {
 		if err := loadEmbedded(*config); err != nil {
 			log.Fatal(err)
@@ -239,7 +268,7 @@ func main() {
 			w.Close()
 			return
 		}
-		log.Print("xtund 1.6.0 UDP backend: embedded WG (IPv4 direct), inner TCP BBR, mipstack fair queue")
+		log.Printf("xtund XHTTP6-T1 UDP + XHTTP embedded WG (IPv4 direct), inner TCP BBR, pending=%d age=%dms", tcpPending, tcpAgeMs)
 	}
 	pair, e := identity(*path)
 	if e != nil {

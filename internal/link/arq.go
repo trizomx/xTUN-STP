@@ -112,6 +112,7 @@ func (r *Receiver) advance(top uint64, now time.Time) {
 			stop = r.high
 		}
 		r.settle(stop)
+		r.recordLoss(floor-r.next, false, true)
 		r.sample.Total += floor - r.next
 		r.sample.Lost += floor - r.next
 		r.sample.Residual += floor - r.next
