@@ -239,7 +239,7 @@ func main() {
 			w.Close()
 			return
 		}
-		log.Print("UDP backend: embedded WG (IPv4 direct)")
+		log.Print("UDP backend: embedded WG (IPv4 direct), inner TCP BBR, mipstack fair queue")
 	}
 	pair, e := identity(*path)
 	if e != nil {

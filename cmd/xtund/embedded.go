@@ -191,7 +191,7 @@ func startEmbedded() (*embedded, error) {
 			<-embeddedSlots
 		}
 	}()
-	stack, e := mipstack.New(mipstack.Config{Promiscuous: true, MTU: 1360, MaxTCPConnections: 256})
+	stack, e := mipstack.New(mipstack.Config{Promiscuous: true, MTU: 1360, MaxTCPConnections: 256, TCP: mipstack.TCPSocketDefaults{CongestionControl: mipstack.CongestionControlBBR}})
 	if e != nil {
 		return nil, e
 	}

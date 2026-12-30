@@ -14,6 +14,7 @@ cat > "$XTUN_TEST_RELAY" <<'PY'
 import os,sys,json
 a=sys.argv[1:]
 if '-print-pin' not in a:
+ with open("relay.log","w") as stream: os.dup2(stream.fileno(),2)
  s=json.load(open("config.json"))["inbounds"][0]["settings"]
  json.dump(dict(secretKey=s["secretKey"],publicKey=s["peers"][0]["publicKey"]),open("wg.json","w"))
  a+=['-embedded-config','wg.json']
@@ -41,6 +42,8 @@ cat > "$lab/udp" <<'GO'
                 n,_,err=pc.ReadFrom(buf)
                 if err!=nil||!bytes.Equal(buf[:n],payload){t.Fatal("UDP receive",err)}
             }
+            report,err:=os.ReadFile(dir+"/relay.log")
+            if err!=nil||!bytes.Contains(report,[]byte("inner TCP active: cc=bbr")){t.Fatal("BBR not confirmed",err)}
 GO
 sed "/defer c.Close()$/r $lab/udp" core/adapter/xtun_loop_test.go > "$lab/test.go"
 echo '{"Replace":{"'$CORE'/adapter/xtun_loop_test.go":"'$lab'/test.go"}}' > "$lab/client.json"

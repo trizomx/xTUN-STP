@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"io"
+	"log"
 	"net"
 	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/metacubex/mipstack"
@@ -41,6 +43,7 @@ func attachFlows(ctx context.Context, s *mipstack.Stack) error {
 			local[p.Addr().Unmap()] = true
 		}
 	}
+	var reportTCP sync.Once
 	slots := make(chan struct{}, 256)
 	reserve := func(dst netip.AddrPort) bool {
 		if !publicTarget(dst, local) {
@@ -84,6 +87,7 @@ func attachFlows(ctx context.Context, s *mipstack.Stack) error {
 			<-slots
 			return
 		}
+		reportTCP.Do(func() { log.Printf("inner TCP active: cc=%s", in.Info().CongestionControl) })
 		go run(in, "tcp4", dst)
 	})
 	if e != nil {
